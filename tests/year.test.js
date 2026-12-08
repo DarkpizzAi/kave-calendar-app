@@ -80,6 +80,7 @@ test("isHomeward: a transport event to Barcelona, and nothing else", () => {
 });
 
 test("setPlaces with an empty or missing map clears the places and does not throw", () => {
+  const before = pl("getPlaces")();
   pl("setPlaces")({ porto: "PT" });
   pl("setPlaces")({});
   eq(pl("tripFlag")({ category: { type: "transport" }, city: "porto" }), null, "after an empty map the Porto flight has no flag");
@@ -87,6 +88,7 @@ test("setPlaces with an empty or missing map clears the places and does not thro
   pl("setPlaces")(null);
   eq(pl("tripFlag")({ category: { type: "transport" }, city: "porto" }), null, "after null the Porto flight has no flag");
   eq(pl("countryOf")("porto"), null, "countryOf is null with no map");
+  pl("setPlaces")(before); // put back the map the earlier tests left, so later tests do not depend on this one
 });
 
 test("countryOf: the country a city was set to, or null", () => {
@@ -316,7 +318,42 @@ test("applyCatalogue: the hub's places and added emoji reach countryOf and the i
 
 test("applyCatalogue: an empty or missing file changes nothing and throws nothing", () => {
   if (typeof catalogueSync.applyCatalogue !== "function") throw new Error("catalogue-sync.js has no applyCatalogue()");
+  const before = pl("getPlaces")();
+  const emojiBefore = icons.categoryOf("eating").icons.length;
   catalogueSync.applyCatalogue({});
   catalogueSync.applyCatalogue({ places: null, extra: null });
-  ok(true, "no throw");
+  eq(pl("getPlaces")(), before, "the places map is untouched");
+  eq(icons.categoryOf("eating").icons.length, emojiBefore, "no icon is added");
+});
+
+test("applyCatalogue: odd synced values throw nothing and change nothing", () => {
+  if (typeof catalogueSync.applyCatalogue !== "function") throw new Error("catalogue-sync.js has no applyCatalogue()");
+  const before = pl("getPlaces")();
+  const emojiBefore = icons.categoryOf("eating").icons.length;
+  for (const bad of [
+    { extra: { added: 5 } },
+    { extra: { added: {} } },
+    { places: { cities: [1, "x"] } },
+    { places: { cities: "porto" } },
+    5,
+    null,
+  ]) {
+    let threw = null;
+    try { catalogueSync.applyCatalogue(bad); } catch (e) { threw = e; }
+    eq(threw, null, `no throw for ${JSON.stringify(bad)}`);
+  }
+  eq(pl("getPlaces")(), before, "the places map is untouched by bad shapes");
+  eq(icons.categoryOf("eating").icons.length, emojiBefore, "no icon is added by bad shapes");
+});
+
+test("normaliseCatalogue: keeps only the well-shaped parts, so only those are stored", () => {
+  if (typeof catalogueSync.normaliseCatalogue !== "function") throw new Error("catalogue-sync.js has no normaliseCatalogue()");
+  const out = catalogueSync.normaliseCatalogue({
+    places: { cities: { porto: "PT", bad: 7 } },
+    extra: { added: [{ type: "eating", icon: "🥟", note: "dumplings" }, "junk", { type: 3, icon: "🥟" }, { type: "eating", icon: "🥟", note: 9 }], never: ["x", 1] },
+  });
+  eq(out.places.cities, { porto: "PT" }, "only string codes are kept");
+  eq(out.extra.added, [{ type: "eating", icon: "🥟", note: "dumplings" }, { type: "eating", icon: "🥟", note: "" }], "bad entries are dropped and a note is a string");
+  eq(out.extra.never, ["x"], "never keeps strings only");
+  eq(catalogueSync.normaliseCatalogue(5), { places: { cities: {} }, extra: { added: [], never: [] } }, "junk gives the empty shape");
 });

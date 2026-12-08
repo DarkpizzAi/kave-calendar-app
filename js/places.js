@@ -26,6 +26,11 @@ export function setPlaces(map) {
   placeCountry = map && typeof map === "object" ? { ...map } : {};
 }
 
+/* A copy of the current city-to-country map, so a caller can put it back. */
+export function getPlaces() {
+  return { ...placeCountry };
+}
+
 /* The country code a city slug was set to, or null when it is not known. */
 export function countryOf(city) {
   if (typeof city !== "string" || !Object.prototype.hasOwnProperty.call(placeCountry, city)) return null;

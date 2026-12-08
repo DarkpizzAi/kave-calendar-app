@@ -15,13 +15,32 @@ export const PLACES_PATH = "calendar/data/compass/places.json";
 export const EXTRA_PATH = "calendar/data/compass/catalogue-extra.json";
 const LS_CATALOGUE = "compass.catalogue";
 
+const isPlain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
 /* The pure half: push a {places, extra} pair into the places map and the
-   category icons. A missing or bad part means nothing is known from it, so
-   applying {} is a safe no-op. */
+   category icons. It is total: a part of the wrong shape is skipped and the
+   state it would have changed stays as it was, so applying {} or junk is a
+   safe no-op. */
 export function applyCatalogue(data) {
-  const { places, extra } = data || {};
-  setPlaces(places && places.cities);
-  setExtraIcons(extra && extra.added);
+  const { places, extra } = isPlain(data) ? data : {};
+  if (places && isPlain(places.cities)) setPlaces(places.cities);
+  if (extra && Array.isArray(extra.added)) setExtraIcons(extra.added);
+}
+
+/* Shape the synced files into the only form that is stored and applied:
+   plain objects and arrays, string values, and nothing else. Anything the
+   hub sends that does not fit is dropped here, before it is saved. */
+export function normaliseCatalogue(raw) {
+  const r = isPlain(raw) ? raw : {};
+  const cities = {};
+  const rawCities = r.places && isPlain(r.places) && isPlain(r.places.cities) ? r.places.cities : {};
+  for (const [slug, code] of Object.entries(rawCities)) if (typeof code === "string") cities[slug] = code;
+  const rawExtra = isPlain(r.extra) ? r.extra : {};
+  const added = (Array.isArray(rawExtra.added) ? rawExtra.added : [])
+    .filter((a) => isPlain(a) && typeof a.type === "string" && typeof a.icon === "string")
+    .map((a) => ({ type: a.type, icon: a.icon, note: typeof a.note === "string" ? a.note : "" }));
+  const never = (Array.isArray(rawExtra.never) ? rawExtra.never : []).filter((n) => typeof n === "string");
+  return { places: { cities }, extra: { added, never } };
 }
 
 /* Apply the stored copy from the last good sync. Bad or missing storage is
@@ -51,7 +70,7 @@ export async function syncCatalogue() {
   if (!store.state.settings.token) return;
   const places = await fetchOrEmpty(PLACES_PATH, { cities: {} });
   const extra = await fetchOrEmpty(EXTRA_PATH, { added: [], never: [] });
-  const data = { places, extra };
+  const data = normaliseCatalogue({ places, extra });
   try { localStorage.setItem(LS_CATALOGUE, JSON.stringify(data)); }
   catch { /* storage full or blocked: the flags still apply for this session */ }
   applyCatalogue(data);

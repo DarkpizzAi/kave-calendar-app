@@ -69,10 +69,14 @@ export function isOneEmoji(s) {
    unknown type, a non-emoji and an icon already listed, so running it again
    changes nothing. The category's first icon stays the default. */
 export function setExtraIcons(added) {
-  for (const a of added || []) {
-    const cat = a && BY_TYPE.get(a.type);
+  /* the sync can bring back any JSON; a non-list (a number, an object) is
+     nothing to add, not an error that stops the boot */
+  if (!Array.isArray(added)) return;
+  for (const a of added) {
+    if (!a || typeof a !== "object" || Array.isArray(a)) continue;
+    const cat = BY_TYPE.get(a.type);
     if (!cat || !isOneEmoji(a.icon) || cat.icons.some((i) => i.icon === a.icon)) continue;
-    cat.icons.push({ icon: a.icon, note: a.note });
+    cat.icons.push({ icon: a.icon, note: typeof a.note === "string" ? a.note : "" });
   }
 }
 
