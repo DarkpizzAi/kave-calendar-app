@@ -3,11 +3,11 @@
    what shows, what can be tapped or when to load more is tested. */
 "use strict";
 
-import { addDays, dayOfWeek, mondayOf, daysOf } from "./dates.js";
-import { CATEGORIES, iconFor, activitiesOf } from "./icons.js";
+import { addDays, dayOfWeek, mondayOf, daysOf, precision } from "./dates.js";
+import { CATEGORIES, iconFor, activitiesOf, showsInYear } from "./icons.js";
 import { applyDetail } from "./filter.js";
 import { statusOf } from "./model.js";
-import { AWAY } from "./places.js";
+import { AWAY, tripFlag, isHomeward } from "./places.js";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -50,8 +50,7 @@ const covers = (e, d) => !e.deleted && e.start <= d && lastDay(e) >= d;
 export const eventsOn = (events, d) => indexByDay(events.filter((e) => covers(e, d))).get(d) || [];
 
 const has = (e, types) => activitiesOf(e).some((a) => types.includes(a.type));
-/* AWAY is owned by places.js (no import cycle once Task 4 lands); re-exported
-   here so every existing importer keeps working. */
+/* AWAY lives in places.js; re-exported here so existing importers keep working. */
 export { AWAY };
 
 /* Agenda's "who is away" line. */
@@ -390,4 +389,74 @@ export function wheelNotch(e) {
 export function wheelTarget({ dir, count, current, pending }) {
   const base = pending != null ? pending : current;
   return Math.max(0, Math.min(count - 1, (base < 0 ? 0 : base) + dir));
+}
+
+/* ---- the Year tab's month helpers (pure) ---- */
+
+/* "YYYY-MM" months from fromYm to toYm, both included; empty when reversed. */
+export function agendaMonths(fromYm, toYm) {
+  const out = [];
+  for (let ym = fromYm; ym <= toYm; ym = addMonths(ym, 1)) out.push(ym);
+  return out;
+}
+
+/* The twelve "YYYY-MM" months of a calendar year. */
+export const yearMonths = (year) => Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+
+/* The six months of the half-year a month sits in: Jan-Jun or Jul-Dec. The
+   Year strip shows one half at a time, so the other half is one swipe away. */
+export function stripHalf(ym) {
+  const year = ym.slice(0, 4);
+  const first = ym.slice(5, 7) <= "06" ? 1 : 7;
+  return Array.from({ length: 6 }, (_, i) => `${year}-${String(first + i).padStart(2, "0")}`);
+}
+
+/* True when an event's days (start to end, a day-precision span) reach into
+   the month. Compared as text: "YYYY-MM-DD" sorts the same as the calendar,
+   and a span is not cut short by daysOf's 62-day cap this way. */
+export function touchesMonth(e, ym) {
+  if (!e || precision(e.start) !== "day") return false;
+  const end = precision(e.end) === "day" && e.end >= e.start ? e.end : e.start;
+  return e.start <= `${ym}-31` && end >= `${ym}-01`;
+}
+
+/* The events the Year tab lists for one month: the ones the Year view shows,
+   not cancelled or deleted, that touch the month, earliest first. */
+export function yearEvents(events, ym) {
+  return events
+    .filter((e) => !e.deleted && e.status !== "cancelled" && showsInYear(e) && touchesMonth(e, ym))
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+}
+
+/* One event's strip emoji: its trip flag if it has one, else its category's
+   emoji for this viewer. */
+export function stripEmoji(e, viewer) {
+  return tripFlag(e) || iconFor(activitiesOf(e)[0] || { type: "none" }, e, viewer);
+}
+
+/* A month's strip emoji for the Year tab: the Year events of the month, less
+   the way home, ranked as the Grid ranks a day (mine and shared before the
+   other person's, then the viewer's order), each as its emoji, with a
+   duplicate emoji dropped and at most `max` kept (1 closed, 4 open). `grey`
+   marks the other person's event. */
+export function monthEmojis(events, ym, { me = null, order = DAY_PRIORITY, max = 4 } = {}) {
+  const span = order.length + 2;
+  const ranked = yearEvents(events, ym)
+    .filter((e) => !isHomeward(e))
+    .map((e) => {
+      const theirs = me && e.owner !== me && e.owner !== "shared" ? 1 : 0;
+      const first = activitiesOf(e)[0] || { type: "none" };
+      return { e, theirs, key: theirs * span * 2 + dayRank(first, e, e.start, order) + 1 };
+    })
+    .sort((a, b) => a.key - b.key);
+  const out = [];
+  const seen = new Set();
+  for (const { e, theirs } of ranked) {
+    const emo = stripEmoji(e, me);
+    if (seen.has(emo)) continue;
+    seen.add(emo);
+    out.push({ emo, grey: theirs === 1 });
+    if (out.length >= max) break;
+  }
+  return out;
 }

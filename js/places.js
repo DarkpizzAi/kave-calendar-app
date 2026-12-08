@@ -4,8 +4,8 @@
    its own and nothing is hard-wired to one trip.
 
    AWAY lives here, not in cal-model.js, so cal-model.js can import this file
-   without a cycle (Task 4). cal-model.js re-exports it, so nothing that
-   already imports AWAY from there changes. */
+   without a cycle. cal-model.js re-exports it, so nothing that already
+   imports AWAY from there changes. */
 "use strict";
 
 import { activitiesOf } from "./icons.js";
