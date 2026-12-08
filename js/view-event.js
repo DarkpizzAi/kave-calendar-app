@@ -213,7 +213,9 @@ function activityBlock(d) {
   const rows = c ? [li({ leadHtml: `<span class="m3-list-item__lead m3-list-item__lead--square m3-emoji" style="${kaveKey(categoryGroup(c.type))}" aria-hidden="true">${esc(iconFor(c, d, me()))}</span>`,
     text: categoryOf(c.type).label, sub: !catManual ? "Suggested from the title" : "",
     main: { tag: "button", attrs: ' data-act="addact"' },
-    trail: `<button type="button" class="m3-icon-btn" data-act="rmact" aria-label="Remove ${esc(categoryOf(c.type).label)}">${ms("close")}</button>` })] : [];
+    /* a single-icon category has no icon step, so its own row carries the way to a custom emoji (Isa, 08/12/2026) */
+    trail: (onlyIcon(c.type) ? `<button type="button" class="m3-btn m3-btn--text" data-act="otheremoji" data-c="${esc(c.type)}">Other emoji…</button>` : "")
+      + `<button type="button" class="m3-icon-btn" data-act="rmact" aria-label="Remove ${esc(categoryOf(c.type).label)}">${ms("close")}</button>` })] : [];
   if (!picker) return grouped([...rows, ...(c ? [] : [addRow("Pick a category", "addact")])]);
   let pick;
   if (picker === "cat") {
@@ -619,7 +621,7 @@ function onFormAction(b, l) {
     if (only) { d.category = { type: b.dataset.c, icon: only }; picker = null; } else picker = b.dataset.c;
   } else if (a === "pickicon") { d.category = { type: picker, icon: categoryOf(picker).icons[Number(b.dataset.i)].icon }; picker = null; }
   else if (a === "otheremoji") {
-    const type = picker;
+    const type = b.dataset.c || picker;
     otherEmojiDialog((icon) => {
       if (draft !== d || !isOneEmoji(icon)) return;
       d.category = { type, icon }; picker = null; redraw();

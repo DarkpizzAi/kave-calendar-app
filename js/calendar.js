@@ -337,7 +337,10 @@ function enterTab(as) {
 }
 
 export function calendarHtml() {
-  S.fresh = enterTab("calendar") || !document.querySelector("#view .cal");
+  const switched = enterTab("calendar");
+  /* Year moves the selected day but not the open month: coming back to Week, the grid shows the selected day's month */
+  if (switched && S.sel) S.month = S.sel.slice(0, 7);
+  S.fresh = switched || !document.querySelector("#view .cal");
   rowCache = null;
   frame = buildFrame();
   ensureYears();
