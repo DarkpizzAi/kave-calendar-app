@@ -302,3 +302,21 @@ test("freeLongWeekends: entries that end before today are dropped", () => {
   ok(!lwFind(out, "2026-12-05"), "December 2026 is over");
   ok(lwFind(out, "2027-06-24"), "a later weekend stays");
 });
+
+// Catalogue sync: the hub's places.json and catalogue-extra.json are applied
+// to the app's places and category icons. Loaded dynamically so a module not
+// written yet fails these tests only.
+const catalogueSync = await import("../js/catalogue-sync.js").catch(() => ({}));
+test("applyCatalogue: the hub's places and added emoji reach countryOf and the icons", () => {
+  if (typeof catalogueSync.applyCatalogue !== "function") throw new Error("catalogue-sync.js has no applyCatalogue()");
+  catalogueSync.applyCatalogue({ places: { cities: { porto: "PT" } }, extra: { added: [{ type: "eating", icon: "🥟", note: "dumplings" }] } });
+  eq(pl("countryOf")("porto"), "PT", "a city from the hub resolves to its country");
+  ok(icons.categoryOf("eating").icons.some((i) => i.icon === "🥟"), "an added emoji joins its category");
+});
+
+test("applyCatalogue: an empty or missing file changes nothing and throws nothing", () => {
+  if (typeof catalogueSync.applyCatalogue !== "function") throw new Error("catalogue-sync.js has no applyCatalogue()");
+  catalogueSync.applyCatalogue({});
+  catalogueSync.applyCatalogue({ places: null, extra: null });
+  ok(true, "no throw");
+});

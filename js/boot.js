@@ -17,6 +17,7 @@ import { initCalendar, closeMenus } from "./calendar.js";
 import { initSheet, back, sheetOpen, refreshSheet, setDayAdd } from "./sheet.js";
 import { initEvent, newEventForm } from "./view-event.js";
 import { initInsights, syncCleanup } from "./view-insights.js";
+import { syncCatalogue, loadCatalogueLocal } from "./catalogue-sync.js";
 import { initTicketView } from "./ticket-view.js";
 import { keepTickets } from "./tickets.js";
 import { github } from "../github.js";
@@ -30,6 +31,7 @@ stampSize();
 addEventListener("resize", stampSize);
 wire();
 
+loadCatalogueLocal(); // the flags and added emoji from the last good sync, before the first render
 const data = await appData();
 data.subscribe(render);
 
@@ -58,6 +60,8 @@ async function syncNow(opts) {
      can never look like "no future events" and empty the cache */
   if (r.ok) keepTickets(data.events(), github, data.loadedYears()).catch(() => { /* offline or no cache: next sync */ });
   if (!(r.error && r.error.gh === "offline")) syncCleanup().catch(() => { /* the cache and the outbox stay as they are */ });
+  /* the hub's places and added emoji: re-render once they are in, so a new flag or icon shows at once */
+  if (!(r.error && r.error.gh === "offline")) syncCatalogue().then(() => render(), () => { /* the stored copy stays */ });
 }
 
 actions.sync = syncNow;
