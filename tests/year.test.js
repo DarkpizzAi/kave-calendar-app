@@ -350,10 +350,13 @@ test("normaliseCatalogue: keeps only the well-shaped parts, so only those are st
   if (typeof catalogueSync.normaliseCatalogue !== "function") throw new Error("catalogue-sync.js has no normaliseCatalogue()");
   const out = catalogueSync.normaliseCatalogue({
     places: { cities: { porto: "PT", bad: 7 } },
-    extra: { added: [{ type: "eating", icon: "🥟", note: "dumplings" }, "junk", { type: 3, icon: "🥟" }, { type: "eating", icon: "🥟", note: 9 }], never: ["x", 1] },
+    extra: { added: [{ type: "eating", icon: "🥟", note: "dumplings" }, "junk", { type: 3, icon: "🥟" }, { type: "eating", icon: "🥟", note: 9 }], never: [{ type: "eating", icon: "🍕" }, "x", 1, { type: "eating" }, { type: 4, icon: "🍕" }] },
   });
   eq(out.places.cities, { porto: "PT" }, "only string codes are kept");
   eq(out.extra.added, [{ type: "eating", icon: "🥟", note: "dumplings" }, { type: "eating", icon: "🥟", note: "" }], "bad entries are dropped and a note is a string");
-  eq(out.extra.never, ["x"], "never keeps strings only");
+  eq(out.extra.never, [{ type: "eating", icon: "🍕" }], "never keeps well-formed type and icon objects only");
+  const hostile = catalogueSync.normaliseCatalogue({ places: { cities: JSON.parse('{"__proto__":"XX","porto":"PT"}') } });
+  eq(Object.keys(hostile.places.cities), ["porto"], "a __proto__ city key is skipped");
+  eq(Object.getPrototypeOf(hostile.places.cities), null, "the cities object has no prototype");
   eq(catalogueSync.normaliseCatalogue(5), { places: { cities: {} }, extra: { added: [], never: [] } }, "junk gives the empty shape");
 });

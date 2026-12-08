@@ -32,14 +32,22 @@ export function applyCatalogue(data) {
    hub sends that does not fit is dropped here, before it is saved. */
 export function normaliseCatalogue(raw) {
   const r = isPlain(raw) ? raw : {};
-  const cities = {};
+  /* a city slug of "__proto__" would reach the prototype; the null-prototype
+     object and the skip below keep it a plain key */
+  const cities = Object.create(null);
   const rawCities = r.places && isPlain(r.places) && isPlain(r.places.cities) ? r.places.cities : {};
-  for (const [slug, code] of Object.entries(rawCities)) if (typeof code === "string") cities[slug] = code;
+  for (const [slug, code] of Object.entries(rawCities)) {
+    if (slug !== "__proto__" && typeof code === "string") cities[slug] = code;
+  }
   const rawExtra = isPlain(r.extra) ? r.extra : {};
+  const isEmoji = (a) => isPlain(a) && typeof a.type === "string" && typeof a.icon === "string";
   const added = (Array.isArray(rawExtra.added) ? rawExtra.added : [])
-    .filter((a) => isPlain(a) && typeof a.type === "string" && typeof a.icon === "string")
+    .filter(isEmoji)
     .map((a) => ({ type: a.type, icon: a.icon, note: typeof a.note === "string" ? a.note : "" }));
-  const never = (Array.isArray(rawExtra.never) ? rawExtra.never : []).filter((n) => typeof n === "string");
+  /* the hub writes "never" as {type, icon} objects; anything else is dropped */
+  const never = (Array.isArray(rawExtra.never) ? rawExtra.never : [])
+    .filter(isEmoji)
+    .map((a) => ({ type: a.type, icon: a.icon }));
   return { places: { cities }, extra: { added, never } };
 }
 
