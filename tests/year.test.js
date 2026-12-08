@@ -1,5 +1,6 @@
 import { test, eq, ok } from "./run.js";
 import * as icons from "../js/icons.js";
+import { withYear } from "../js/model.js";
 const { iconFor, categoryOf, CATEGORIES } = icons;
 // A namespace import: a function not written yet fails its own test, not the whole page.
 const isOneEmoji = (s) => icons.isOneEmoji(s);
@@ -387,4 +388,13 @@ test("stripEmoji: Week draws the activity pickDayIcon picked, not the event's fi
   eq(cm("stripEmoji")(e, "isa", best.a), iconFor(best.a, e, "isa"), "stripEmoji with the picked activity gives its icon");
   eq(cm("stripEmoji")(e, "isa", best.a), "🎶", "the live music icon");
   eq(cm("stripEmoji")(e, "isa"), "🍴", "with no pick, the first activity is used (the Year month rule)");
+});
+
+// Show in Year switch (Isa, 08/12/2026): withYear stores the switch only when
+// it differs from the category default.
+test("withYear stores the switch only when it differs from the category default", () => {
+  eq(withYear({ category: { type: "eating" } }, true).year, true, "eating switched on");
+  ok(!("year" in withYear({ category: { type: "eating" }, year: true }, false)), "back to the default (off) drops the key");
+  eq(withYear({ category: { type: "hike" } }, false).year, false, "hike (on by default) switched off");
+  ok(!("year" in withYear({ category: { type: "hike" }, year: false }, true)), "back to the default (on) drops the key");
 });

@@ -5,6 +5,7 @@
 
 import { isValidDate, precision, compareDates } from "./dates.js";
 import { uid, safeUrl } from "./util.js";
+import { categoryOf, activitiesOf } from "./icons.js";
 
 /* There is no "done" status (Isa, 2026-10-11: a finished event is already past).
    statusOf reads any status, one stored from before that included, as one of these. */
@@ -29,7 +30,18 @@ export function validateEvent(e) {
   }
   if (e.category && !e.category.type) errors.push("the category needs a type");
   if ((e.activities || []).some((a) => !a || !a.type)) errors.push("every activity needs a category");
+  if (e.year !== undefined && typeof e.year !== "boolean") errors.push("year must be true or false");
   return errors;
+}
+
+/* The Show in Year switch (Isa, 08/12/2026). `on` is what the switch should
+   show. It is stored only when it differs from the category's default, so an
+   event the user never touched keeps no `year` and follows its category. */
+export function withYear(e, on) {
+  const first = activitiesOf(e)[0];
+  const dflt = categoryOf(first ? first.type : "none").year === true;
+  const { year, ...rest } = e;
+  return on === dflt ? rest : { ...rest, year: on };
 }
 
 export function touch(e, me, now) {

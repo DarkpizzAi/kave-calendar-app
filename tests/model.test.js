@@ -59,3 +59,11 @@ test("writesFor: a year change writes a moved marker to the old year (Review Foc
   eq([w[1].record.id, w[1].record.deleted, w[1].record.movedTo, w[1].record.updated.at], ["ev_1", true, "2027", "b"]);
 });
 test("yearOf", () => { eq(yearOf({ start: "2025-08-14" }), "2025"); });
+
+test("validateEvent: year must be a boolean when it is set", () => {
+  const valid = { title: "x", start: "2026-10-02" };
+  ok(validateEvent({ ...valid, year: "yes" }).includes("year must be true or false"), "a string is refused");
+  eq(validateEvent({ ...valid, year: true }), [], "true is fine");
+  eq(validateEvent({ ...valid, year: false }), [], "false is fine");
+  eq(validateEvent(valid), [], "no year key is fine");
+});

@@ -10,9 +10,9 @@
 
 import { escapeHtml as esc, safeUrl, appHref, copyText } from "./util.js";
 import { todayKey } from "./dates.js";
-import { newEvent, STATUS_LABEL, statusOf } from "./model.js";
+import { newEvent, STATUS_LABEL, statusOf, withYear } from "./model.js";
 import { CATEGORIES as MONEY, formatCents, visibleCosts, toCents } from "./money.js";
-import { CATEGORIES, GROUPS, iconFor, categoryOf, onlyIcon, activitiesOf } from "./icons.js";
+import { CATEGORIES, GROUPS, iconFor, categoryOf, onlyIcon, activitiesOf, showsInYear } from "./icons.js";
 import { readForm, costDefaults, canChangeCost, addTask, addCost, addLinkTo, whenParts, mapsUrl, isMapsUrl, toDraft, costPayerText, mergeDraftCosts,
   spanAfterStartChange, spanAfterEndChange, copyToDay, replaceCost, replaceTask, replaceLink, findLinkIndex, statusChoice, draftKey, isDirty, ownerChoices, defaultOwner } from "./event-form.js";
 import { defaultCity, shownStatus, categoryGroup, iconsOf } from "./cal-model.js";
@@ -114,6 +114,19 @@ function linkAttrs(u) {
 }
 
 /* ---------- the event page ---------- */
+/* The Show in Year switch (Isa, 08/12/2026): on every event, the other
+   person's included. The support line says what the category does by default;
+   the switch shows what this event does now (showsInYear). */
+function yearRow(e) {
+  const first = activitiesOf(e)[0];
+  const cat = categoryOf(first ? first.type : "none");
+  const support = `${cat.label} is ${cat.year === true ? "on" : "off"} by default`;
+  return `<div class="m3-list-item year-row">${lead("calendar_month")}`
+    + `<div class="m3-list-item__text"><label class="m3-body-l" for="ev-year">Show in Year</label>`
+    + `<div class="m3-body-m m3-variant" id="ev-year-sub">${esc(support)}</div></div>`
+    + `<input id="ev-year" class="m3-switch" type="checkbox" role="switch" data-act="year" aria-describedby="ev-year-sub"${showsInYear(e) ? " checked" : ""}></div>`;
+}
+
 function eventPage(e) {
   const theirs = detailGrey(e);
   const group = theirs ? "other" : categoryGroup(firstType(e));
@@ -137,6 +150,7 @@ function eventPage(e) {
       trail: maps && e.venue ? `<a class="m3-btn m3-btn--text" href="${esc(maps)}" target="_blank" rel="noopener noreferrer">${ms("near_me")}Directions</a>` : "" }));
   }
   rows.push(li({ icon: "group", text: e.owner === "shared" ? "Isa and Hugo" : personName(e.owner), sub: e.guests ? `With ${e.guests}` : "Who" }));
+  rows.push(yearRow(e));
   /* Stored tickets open the phone's copy, offline too (ticket-view.js catches
      the data-tk taps); a Drive link stays as "Open in Drive". */
   const sp = splitLinks(e);
@@ -518,6 +532,15 @@ async function pickTime(which) {
   redraw(`[data-act="picktime"][data-w="${which}"]`);
 }
 
+/* The switch saves on "change" only: a checkbox fires input and change for one
+   toggle, and sheet.js routes both here. The save stamps who and when (data.save). */
+function setYear(e, on) {
+  const cur = find(e.id);
+  if (!cur) { snack("This event is no longer here."); return; }
+  const after = save(cur, withYear(cur, on));
+  if (after) snack(on ? "Shown in Year" : "Hidden from Year", "Undo", () => { save(find(after.id) || after, cur); });
+}
+
 function onPageAction(b, e) {
   const a = b.dataset.act;
   if (a === "edit") { draft = toDraft(e); origKey = draftKey(draft); picker = null; needing = null; catManual = true; openLevel({ kind: "edit", id: e.id }); return; }
@@ -623,6 +646,10 @@ export function initEvent(ctx) {
     bar: () => `<button type="button" class="m3-icon-btn" data-act="edit" aria-label="Edit this event">${ms("edit")}</button>`
       + `<button type="button" class="m3-icon-btn" data-act="menu" aria-label="More">${ms("more_vert")}</button>`,
     onAction: (b) => { const e = find(currentId()); if (e) onPageAction(b, e); },
+    onInput: (t, ev) => {
+      if (!ev || ev.type !== "change" || t.dataset.act !== "year") return;
+      const e = find(currentId()); if (e) setYear(e, t.checked);
+    },
   });
   for (const kind of ["edit", "new"]) {
     registerLevel(kind, {
@@ -641,9 +668,12 @@ export function initEvent(ctx) {
 
 /* The + button: an empty form. F21: the day sheet's own "+" passes that day,
    so the form (and F22's trip-aware default city) starts there. */
-export function newEventForm(date) {
+export function newEventForm(date, end) {
   if (!me()) { snack("Choose who you are in Settings first."); return; }
-  draft = blank(date); origKey = draftKey(draft); picker = null; needing = null; catManual = false;
+  draft = blank(date);
+  /* a long weekend's + passes its last day, so the form ends there (calendar.js) */
+  if (end && end !== draft.start) draft.end = end;
+  origKey = draftKey(draft); picker = null; needing = null; catManual = false;
   openLevel({ kind: "new" });
   setTimeout(() => { const t = document.querySelector('#sheetRoot [data-f="title"]'); if (t) t.focus({ preventScroll: true }); }, 60);
 }

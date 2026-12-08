@@ -831,7 +831,7 @@ function onClick(e) {
     else if (a === "mprev" || a === "mnext") stepMonth(a === "mnext" ? 1 : -1);
     else if (a === "yprev" || a === "ynext") stepYear(a === "ynext" ? 1 : -1);
     else if (a === "ymonth") pickYm(b.dataset.ym);
-    /* a long weekend's add: the new-event form starts on its first day and ends on its last (Task 8 takes the end) */
+    /* a long weekend's add: the new-event form starts on its first day and ends on its last */
     else if (a === "lw-add") ctx.add(b.dataset.start, b.dataset.end);
     else if (a === "day") openLevel({ kind: "day", d: b.dataset.d });
     else if (a === "event") {
