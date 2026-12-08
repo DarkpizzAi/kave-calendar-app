@@ -4,7 +4,7 @@
    in their own box and one finger pans them), a double tap zooms in and out,
    Send a copy in the bar and the sheet's own back
    arrow to leave. The screen is kept awake while it is open, so a QR code
-   does not dim at the gate. Task 4 only restyled it (Material 3 buttons and
+   does not dim at the gate. The Material 3 restyle only changed it (buttons and
    text); what it opens and how it works offline are unchanged.
 
    The pages come from the phone (Cache Storage, kept by tickets.js), so this

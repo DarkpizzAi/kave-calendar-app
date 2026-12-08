@@ -267,7 +267,7 @@ test("cal: gridDots fits the top edge: up to 3 dots, past that 2 and a plus", ()
   eq(gridDots(4), { dots: 2, plus: true }, "past three: two and a plus");
 });
 
-/* ---- Task 3: the Interactive calendar (week strip, month, agenda) ---- */
+/* ---- the Interactive calendar (week strip, month, agenda) ---- */
 import { agendaDays, stripWeek, monthCells, pinPick, clampDay, clampMonth, addMonths,
   categoryGroup, stripGesture, rowMeta, GROUP_OF } from "../js/cal-model.js";
 import { addDays as addDays_ } from "../js/dates.js";

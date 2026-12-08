@@ -267,7 +267,7 @@ export function searchEvents(events, query) {
     .sort((a, b) => (a.start < b.start ? 1 : -1));
 }
 
-/* ---- the Interactive calendar: week strip, month and agenda (Task 3) ---- */
+/* ---- the Interactive calendar: week strip, month and agenda ---- */
 
 /* every day from fromDay to toDay, inclusive; empty days are days too */
 export function agendaDays(fromDay, toDay) {

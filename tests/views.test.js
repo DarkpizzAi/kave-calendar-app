@@ -92,7 +92,7 @@ test("navigation: two tabs, Trips and Radar in the roadmap", async () => {
   eq(ROADMAP.map((r) => r.live), [true, true, false, false]);
 });
 
-/* ---- Task 3: the range is a year back to two years ahead ---- */
+/* ---- the range is a year back to two years ahead ---- */
 test("range: a year back, two years ahead", () => {
   eq(loadRange("2026-10-26"), { min: "2025-10-26", max: "2028-10-26" });
 });

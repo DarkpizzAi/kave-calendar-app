@@ -1,5 +1,5 @@
 /* Compass: where an away event is, and the flag to show for it on the Year
-   strip (Year-tab plan, Task 3). Pure: no DOM, no storage. The city-to-country
+   strip. Pure: no DOM, no storage. The city-to-country
    map is set by the app from the event data (setPlaces), so a test can give
    its own and nothing is hard-wired to one trip.
 

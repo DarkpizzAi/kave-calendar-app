@@ -1,4 +1,4 @@
-/* Compass: the Material date picker and the 24-hour time dial (Task 4).
+/* Compass: the Material date picker and the 24-hour time dial.
 
    Both are dialogs on the sheet system's layer stack (openLayer), so Back,
    Escape and a tap outside close exactly one layer, focus returns to the

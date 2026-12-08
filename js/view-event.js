@@ -1,4 +1,4 @@
-/* Compass: the event page and the event form (Material 3, Task 4).
+/* Compass: the event page and the event form (Material 3).
 
    Both are levels of the one sheet system (sheet.js): "event" (the page, in
    the sheet) and "edit" / "new" (the form, a full-screen dialog on a phone

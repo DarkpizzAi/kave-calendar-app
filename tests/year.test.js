@@ -47,7 +47,7 @@ test("the nine Year types are on by default and nothing else is", () => {
   eq(on, ["accommodation", "activity", "beach", "business-trip", "celebration", "hike", "live-music", "transport", "visitor"]);
 });
 
-// Places and flags (Task 3). Loaded dynamically so a module not written yet
+// Places and flags. Loaded dynamically so a module not written yet
 // fails these tests only, not the whole page.
 const places = await import("../js/places.js").catch(() => ({}));
 const pl = (name) => {
@@ -103,7 +103,7 @@ test("constants: home is Barcelona in Spain, and AWAY is owned by places.js and 
   eq(cm.AWAY, places.AWAY, "cal-model exports the same AWAY list");
 });
 
-// Month-scale helpers for the Year tab (Task 4). Loaded dynamically, like the
+// Month-scale helpers for the Year tab. Loaded dynamically, like the
 // places tests above, so a helper not written yet fails only its own test.
 const calModel = await import("../js/cal-model.js").catch(() => ({}));
 const cm = (name) => {
@@ -197,4 +197,108 @@ test("monthEmojis: my events and shared ones rank before Hugo's; Hugo's are grey
 
 test("monthEmojis: an empty month gives nothing", () => {
   eq(cm("monthEmojis")([], "2027-08", { me: "isa", max: 4 }), [], "no events, no emoji");
+});
+
+// Free long weekends (Year tab). Loaded dynamically, like the helpers above, so a
+// module not written yet fails only these tests.
+const longWeekends = await import("../js/long-weekends.js").catch(() => ({}));
+const lwFn = (name) => {
+  if (typeof longWeekends[name] !== "function") throw new Error(`long-weekends.js has no ${name}()`);
+  return longWeekends[name];
+};
+const { HOLIDAYS: HOL } = await import("../js/holidays.js");
+const { addDays } = await import("../js/dates.js");
+const lwAll = () => lwFn("longWeekends")("2026-12-01", "2027-12-31");
+const lwFind = (list, start) => list.find((x) => x.start === start);
+const lwCovers = (list, day) => list.some((x) => x.start <= day && day <= x.end);
+const lwHasHoliday = (x) => {
+  for (let d = x.start; d <= x.end; d = addDays(d, 1)) if (HOL[d]) return true;
+  return false;
+};
+
+test("longWeekends: the real holiday table gives the expected weekends and take-off days", () => {
+  const list = lwAll();
+  const want = [
+    ["2026-12-05", "2026-12-08", 4, "2026-12-07"],
+    ["2027-01-01", "2027-01-03", 3, null],
+    ["2027-03-26", "2027-03-29", 4, null],
+    ["2027-05-15", "2027-05-17", 3, null],
+    ["2027-06-24", "2027-06-27", 4, "2027-06-25"],
+    ["2027-09-24", "2027-09-26", 3, null],
+    ["2027-10-09", "2027-10-12", 4, "2027-10-11"],
+    ["2027-10-30", "2027-11-01", 3, null],
+    ["2027-12-04", "2027-12-06", 3, null],
+  ];
+  for (const [start, end, days, takeOff] of want) {
+    const e = lwFind(list, start);
+    ok(e, `an entry starts on ${start}`);
+    if (!e) continue;
+    eq(e.end, end, `${start}: end`);
+    eq(e.days, days, `${start}: days`);
+    eq(e.takeOff, takeOff, `${start}: take-off`);
+  }
+  eq(lwFind(list, "2027-01-01").holiday, "Cap d'Any", "a plain entry names its holiday");
+});
+
+test("longWeekends: a Saturday holiday that makes only a two-day weekend is no entry", () => {
+  const list = lwAll();
+  ok(!lwCovers(list, "2027-05-01"), "Festa del Treball on a Saturday");
+  ok(!lwCovers(list, "2027-09-11"), "Diada on a Saturday");
+});
+
+test("longWeekends: a take-off entry never overlaps a plain one", () => {
+  const list = lwAll();
+  ok(!lwCovers(list, "2027-12-08"), "joining La Immaculada through Tue 7 would swallow the Dec 4-6 weekend");
+  const plain = list.filter((x) => x.takeOff === null);
+  const take = list.filter((x) => x.takeOff !== null);
+  ok(take.length > 0 && plain.length > 0, "both shapes are present");
+  ok(!take.some((t) => plain.some((p) => t.start <= p.end && p.start <= t.end)), "no take-off overlaps a plain entry");
+});
+
+test("longWeekends: every entry holds a bank holiday, and no weekend is an entry on its own", () => {
+  ok(lwAll().every(lwHasHoliday), "each entry contains a holiday from HOLIDAYS");
+});
+
+test("longWeekendTitle: plain three days, plain four or more, and a take-off", () => {
+  const title = lwFn("longWeekendTitle");
+  const list = lwAll();
+  eq(title(lwFind(list, "2027-05-15")), "Long weekend", "three days");
+  eq(title(lwFind(list, "2027-03-26")), "Long weekend · 4 days", "four days");
+  eq(title(lwFind(list, "2027-06-24")), "Long weekend if you take Fri off", "a take-off on a Friday");
+  eq(title(lwFind(list, "2026-12-05")), "Long weekend if you take Mon off", "a take-off on a Monday");
+});
+
+test("freeLongWeekends: Isa's own flight on the May weekend removes it for her", () => {
+  const list = lwAll();
+  const porto = yev("porto", "2027-05-15", "transport", { owner: "isa" });
+  const out = lwFn("freeLongWeekends")(list, [porto], "isa", "2027-01-01");
+  ok(!lwFind(out, "2027-05-15"), "Isa's flight takes the May weekend away");
+});
+
+test("freeLongWeekends: Hugo's solo flight leaves it for Isa and removes it for Hugo", () => {
+  const list = lwAll();
+  const solo = yev("solo", "2027-05-15", "transport", { owner: "hugo" });
+  ok(lwFind(lwFn("freeLongWeekends")(list, [solo], "isa", "2027-01-01"), "2027-05-15"), "still free for Isa");
+  ok(!lwFind(lwFn("freeLongWeekends")(list, [solo], "hugo", "2027-01-01"), "2027-05-15"), "gone for Hugo");
+});
+
+test("freeLongWeekends: a shared event counts for both, a cancelled one counts for neither", () => {
+  const list = lwAll();
+  const shared = yev("shared", "2027-05-16", "transport", { owner: "shared" });
+  ok(!lwFind(lwFn("freeLongWeekends")(list, [shared], "isa", "2027-01-01"), "2027-05-15"), "a shared trip counts");
+  const cancelled = yev("cx", "2027-05-15", "transport", { owner: "isa", status: "cancelled" });
+  ok(lwFind(lwFn("freeLongWeekends")(list, [cancelled], "isa", "2027-01-01"), "2027-05-15"), "a cancelled flight does not");
+});
+
+test("freeLongWeekends: an event that is off in Year does not take a weekend", () => {
+  const list = lwAll();
+  const dinner = yev("dinner", "2027-05-15", "eating", { owner: "isa" });
+  ok(lwFind(lwFn("freeLongWeekends")(list, [dinner], "isa", "2027-01-01"), "2027-05-15"), "a dinner is not a trip");
+});
+
+test("freeLongWeekends: entries that end before today are dropped", () => {
+  const out = lwFn("freeLongWeekends")(lwAll(), [], "isa", "2027-05-18");
+  ok(!lwFind(out, "2027-05-15"), "May ended on the 17th, so on the 18th it is over");
+  ok(!lwFind(out, "2026-12-05"), "December 2026 is over");
+  ok(lwFind(out, "2027-06-24"), "a later weekend stays");
 });

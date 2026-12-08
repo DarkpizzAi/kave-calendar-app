@@ -146,7 +146,7 @@ export function costPayerText(cost, viewer) {
   return parts.join(" · ");
 }
 
-/* ---- the form's dates (Task 4) ---- */
+/* ---- the form's dates ---- */
 
 /* Whole days from a to b (b later is positive). Day keys are plain dates, so
    a UTC difference is exact through a daylight-saving change. */
@@ -175,7 +175,7 @@ export function whenParts(e, thisYear = e.start.slice(0, 4)) {
   return { date, time };
 }
 
-/* ---- copy to another day (Task 4) ---- */
+/* ---- copy to another day ---- */
 
 /* A copy is a fresh event on the chosen day with the same length. It takes
    the shape of the original, not its money or its paperwork: no cost lines

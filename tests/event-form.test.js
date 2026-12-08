@@ -120,7 +120,7 @@ test("F41: someone else's cost says who paid; a shared cost adds Split cost", ()
   eq(costPayerText({ payer: "hugo", scope: "shared" }, "hugo"), "Split cost");
 });
 
-/* ---- Task 4: dates in the form, copy, links ---- */
+/* ---- dates in the form, copy, links ---- */
 test("form: moving the start keeps the span", () => {
   eq(spanAfterStartChange("2026-11-06", "2026-11-08", "2026-11-13"), { start: "2026-11-13", end: "2026-11-15" });
   eq(spanAfterStartChange("2026-11-06", "2026-11-06", "2026-11-13"), { start: "2026-11-13", end: "2026-11-13" });
