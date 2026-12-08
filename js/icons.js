@@ -17,7 +17,7 @@ export const GROUPS = ["Nightlife & Social", "Entertainment & Leisure", "Outdoor
 
 export const CATEGORIES = [
   /* 🎶 is the default; the old CD icon is retired */
-  { type: "live-music", label: "Live music", group: "Nightlife & Social", icons: [{ icon: "🎶" }, { icon: "🎸", note: "rock" }, { icon: "🎻", note: "classical" }] },
+  { type: "live-music", label: "Live music", group: "Nightlife & Social", year: true, icons: [{ icon: "🎶" }, { icon: "🎸", note: "rock" }, { icon: "🎻", note: "classical" }] },
   { type: "clubbing", label: "Clubbing", group: "Nightlife & Social", icons: [{ icon: "🪩" }, { icon: "dancing" }] },
   { type: "drinks", label: "Drinks", group: "Nightlife & Social", icons: [{ icon: "🍺" }, { icon: "🥂" }, { icon: "🍹" }, { icon: "🍻", note: "pre-drinks" }, { icon: "🍷" }] },
   { type: "eating", label: "Eating out", group: "Nightlife & Social", icons: [{ icon: "🍴" }, { icon: "🍔" }, { icon: "🍝" }, { icon: "🥞", note: "brunch" }, { icon: "🍜" }, { icon: "🥩" }, { icon: "🍕" }, { icon: "🍙" }, { icon: "🍣" }, { icon: "🌮" }, { icon: "☕", note: "coffee" }, { icon: "🥘", note: "paella" }, { icon: "🥐", note: "croissant" }, { icon: "🍦", note: "ice cream" }] },
@@ -28,17 +28,17 @@ export const CATEGORIES = [
   /* the door is Isa's pick; the other icons are At ours' (23/11/2026) */
   { type: "at-theirs", label: "At a friend's", group: "Nightlife & Social", icons: [{ icon: "🚪" }, { icon: "🍽️", note: "dinner" }, { icon: "🎲", note: "board games" }, { icon: "🎬", note: "movie night" }, { icon: "📺", note: "watch party" }, { icon: "🎮", note: "videogames" }] },
   { type: "hangout", label: "Hangout", group: "Nightlife & Social", icons: [{ icon: "🧑‍🤝‍🧑" }, { icon: "🌳", note: "park" }, { icon: "☀️", note: "outside" }, { icon: "🧺", note: "picnic" }] },
-  { type: "celebration", label: "Celebration", group: "Nightlife & Social", icons: [{ icon: "🎉" }, { icon: "💍", note: "wedding" }, { icon: "🍼", note: "baby shower" }, { icon: "🎓", note: "graduation" }, { icon: "👋", note: "goodbye" }, { icon: "🎆", note: "new year" }] },
+  { type: "celebration", label: "Celebration", group: "Nightlife & Social", year: true, icons: [{ icon: "🎉" }, { icon: "💍", note: "wedding" }, { icon: "🍼", note: "baby shower" }, { icon: "🎓", note: "graduation" }, { icon: "👋", note: "goodbye" }, { icon: "🎆", note: "new year" }] },
   { type: "cinema", label: "Cinema", group: "Entertainment & Leisure", icons: [{ icon: "🍿" }] },
-  { type: "activity", label: "Paid activity", group: "Entertainment & Leisure", icons: [{ icon: "🎟" }, { icon: "🏆", note: "tournament to watch" }, { icon: "🎭", note: "theatre" }, { icon: "🏛", note: "museum" }, { icon: "🏺", note: "pottery" }, { icon: "🎤", note: "karaoke" }, { icon: "🩰", note: "ballet" }, { icon: "🖼", note: "exhibition" }, { icon: "🎨", note: "workshop" }, { icon: "🎳", note: "bowling" }, { icon: "🎢", note: "amusement park" }, { icon: "🧗", note: "climbing" }, { icon: "🧖", note: "spa" }, { icon: "💆", note: "massage" }, { icon: "🧩", note: "escape room" }] },
-  { type: "beach", label: "Beach", group: "Outdoors", icons: [{ icon: "🏖" }] },
+  { type: "activity", label: "Paid activity", group: "Entertainment & Leisure", year: true, icons: [{ icon: "🎟" }, { icon: "🏆", note: "tournament to watch" }, { icon: "🎭", note: "theatre" }, { icon: "🏛", note: "museum" }, { icon: "🏺", note: "pottery" }, { icon: "🎤", note: "karaoke" }, { icon: "🩰", note: "ballet" }, { icon: "🖼", note: "exhibition" }, { icon: "🎨", note: "workshop" }, { icon: "🎳", note: "bowling" }, { icon: "🎢", note: "amusement park" }, { icon: "🧗", note: "climbing" }, { icon: "🧖", note: "spa" }, { icon: "💆", note: "massage" }, { icon: "🧩", note: "escape room" }] },
+  { type: "beach", label: "Beach", group: "Outdoors", year: true, icons: [{ icon: "🏖" }] },
   { type: "sport", label: "Sport or exercise", group: "Outdoors", icons: [{ icon: "weights" }, { icon: "running" }, { icon: "🎾", note: "tennis or padel" }] },
-  { type: "hike", label: "Hike", group: "Outdoors", icons: [{ icon: "🥾" }] },
-  { type: "business-trip", label: "Business trip", group: "Travel & Work", icons: [{ icon: "💼" }] },
+  { type: "hike", label: "Hike", group: "Outdoors", year: true, icons: [{ icon: "🥾" }] },
+  { type: "business-trip", label: "Business trip", group: "Travel & Work", year: true, icons: [{ icon: "💼" }] },
   { type: "work", label: "Work event", group: "Travel & Work", icons: [{ icon: "💼" }] },
-  { type: "visitor", label: "Visitor", group: "Travel & Work", icons: [{ icon: "🏠" }] },
-  { type: "transport", label: "Transport", group: "Travel & Work", icons: [{ icon: "✈️", note: "flight" }, { icon: "🛫", note: "outbound" }, { icon: "🚄", note: "train" }, { icon: "🛬", note: "return" }, { icon: "🚌", note: "bus" }, { icon: "🚗", note: "car" }, { icon: "🚢", note: "boat" }] },
-  { type: "accommodation", label: "Accommodation", group: "Travel & Work", icons: [{ icon: "🏨" }, { icon: "🏡" }, { icon: "⛺" }] },
+  { type: "visitor", label: "Visitor", group: "Travel & Work", year: true, icons: [{ icon: "🏠" }] },
+  { type: "transport", label: "Transport", group: "Travel & Work", year: true, icons: [{ icon: "✈️", note: "flight" }, { icon: "🛫", note: "outbound" }, { icon: "🚄", note: "train" }, { icon: "🛬", note: "return" }, { icon: "🚌", note: "bus" }, { icon: "🚗", note: "car" }, { icon: "🚢", note: "boat" }] },
+  { type: "accommodation", label: "Accommodation", group: "Travel & Work", year: true, icons: [{ icon: "🏨" }, { icon: "🏡" }, { icon: "⛺" }] },
   { type: "health", label: "Health appointment", group: "Other", icons: [{ icon: "🩺" }, { icon: "🦷", note: "dentist" }, { icon: "🩻", note: "x-ray" }] },
   { type: "home", label: "Home and errands", group: "Other", icons: [{ icon: "🧰" }, { icon: "🔧", note: "maintenance" }, { icon: "💶", note: "payment" }, { icon: "🛍️", note: "errand" }] },
   { type: "none", label: "Other", group: "Other", icons: [{ icon: "📌" }] },
@@ -54,15 +54,47 @@ export const categoryOf = (type) => BY_TYPE.get(type) || BY_TYPE.get("none");
    form applies it straight away instead of asking. */
 export const onlyIcon = (type) => { const c = BY_TYPE.get(type); return c && c.icons.length === 1 ? c.icons[0].icon : null; };
 
-/* The emoji to draw for one activity of one event, for one viewer. Only
-   ever a catalogue icon: a stored icon the catalogue does not list (a
-   retired one, or anything that is not an icon at all) falls back to the
-   category's first, so synced data never decides what reaches the page. */
+/* A custom emoji is one grapheme that is pictographic, or a flag (two
+   regional indicators). Text, markup, two emoji or an empty string never pass. */
+const PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
+const FLAG = /^[\u{1F1E6}-\u{1F1FF}]{2}$/u;
+export function isOneEmoji(s) {
+  if (typeof s !== "string" || !s) return false;
+  const graphemes = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)];
+  return graphemes.length === 1 && (PICTOGRAPHIC.test(s) || FLAG.test(s));
+}
+
+/* Adds custom emoji (picked by a user, or brought in by the sync) to each
+   category's icons, so the guesser and the picker see them too. Skips an
+   unknown type, a non-emoji and an icon already listed, so running it again
+   changes nothing. The category's first icon stays the default. */
+export function setExtraIcons(added) {
+  for (const a of added || []) {
+    const cat = a && BY_TYPE.get(a.type);
+    if (!cat || !isOneEmoji(a.icon) || cat.icons.some((i) => i.icon === a.icon)) continue;
+    cat.icons.push({ icon: a.icon, note: a.note });
+  }
+}
+
+/* Whether an event shows in the Year view. The event's own `year` switch wins
+   when it has one; otherwise its category's default decides, so an event the
+   user never touched follows the category. */
+export function showsInYear(e) {
+  if (e && typeof e.year === "boolean") return e.year;
+  const first = activitiesOf(e)[0];
+  return categoryOf(first ? first.type : "none").year === true;
+}
+
+/* The emoji to draw for one activity of one event, for one viewer. A stored
+   icon the catalogue does not list is drawn as it is only when it is one emoji
+   (a custom icon). Anything else (markup, text, two emoji, a retired icon)
+   falls back to the category's first, so synced data never reaches the page
+   as anything but a catalogue icon or a single emoji. */
 export function iconFor(activity, event, viewer) {
   const cat = BY_TYPE.get(activity && activity.type);
   if (!cat) return "📌";
   const listed = activity.icon && cat.icons.some((i) => i.icon === activity.icon);
-  const key = listed ? activity.icon : cat.icons[0].icon;
+  const key = listed || isOneEmoji(activity.icon) ? activity.icon : cat.icons[0].icon;
   const person = PERSON_ICONS[key];
   if (person) return person[event.owner === "shared" ? viewer : event.owner] || person.isa;
   return key;

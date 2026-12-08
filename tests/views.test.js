@@ -72,12 +72,13 @@ test("a category with exactly one icon has nothing to pick: onlyIcon returns it,
   eq([onlyIcon("work"), onlyIcon("visitor"), onlyIcon("cinema"), onlyIcon("none")], ["💼", "🏠", "🍿", "📌"]);
   eq([onlyIcon("eating"), onlyIcon("health"), onlyIcon("nope")], [null, null, null]);
 });
-test("a retired icon on stored data falls back: an old Work building shows the briefcase", () => {
-  eq(iconFor({ type: "work", icon: "🏢" }, { owner: "isa" }, "isa"), "💼");
+test("a stored value that is not one emoji falls back: an old Work icon shows the briefcase", () => {
+  eq(iconFor({ type: "work", icon: "building" }, { owner: "isa" }, "isa"), "💼");
+  eq(iconFor({ type: "work", icon: "🏢" }, { owner: "isa" }, "isa"), "🏢", "one emoji is a custom icon, drawn as it is");
 });
 
-test("iconFor only ever returns a catalogue icon", () => {
-  eq(iconFor({ type: "transport", icon: "🛩" }, { owner: "isa" }, "isa"), "✈️", "a retired icon falls back to the category's first");
+test("iconFor only ever returns a catalogue icon or one custom emoji", () => {
+  eq(iconFor({ type: "transport", icon: "🛩🛩" }, { owner: "isa" }, "isa"), "✈️", "two emoji fall back to the category's first");
   eq(iconFor({ type: "eating", icon: '<b id="x">x</b>' }, { owner: "isa" }, "isa"), "🍴", "markup in the data never comes back out");
   eq(iconFor({ type: "eating", icon: "🍕" }, { owner: "isa" }, "isa"), "🍕", "a listed icon is kept");
 });
