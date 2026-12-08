@@ -7,6 +7,7 @@ import { addDays, dayOfWeek, mondayOf, daysOf } from "./dates.js";
 import { CATEGORIES, iconFor, activitiesOf } from "./icons.js";
 import { applyDetail } from "./filter.js";
 import { statusOf } from "./model.js";
+import { AWAY } from "./places.js";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -49,8 +50,9 @@ const covers = (e, d) => !e.deleted && e.start <= d && lastDay(e) >= d;
 export const eventsOn = (events, d) => indexByDay(events.filter((e) => covers(e, d))).get(d) || [];
 
 const has = (e, types) => activitiesOf(e).some((a) => types.includes(a.type));
-/* The "who is away" categories. Exported: Grid ranks a day's emoji by it. */
-export const AWAY = ["transport", "accommodation", "business-trip"];
+/* AWAY is owned by places.js (no import cycle once Task 4 lands); re-exported
+   here so every existing importer keeps working. */
+export { AWAY };
 
 /* Agenda's "who is away" line. */
 export const isAway = (e) => has(e, AWAY);

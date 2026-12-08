@@ -46,3 +46,59 @@ test("the nine Year types are on by default and nothing else is", () => {
   const on = CATEGORIES.filter((c) => c.year === true).map((c) => c.type).sort();
   eq(on, ["accommodation", "activity", "beach", "business-trip", "celebration", "hike", "live-music", "transport", "visitor"]);
 });
+
+// Places and flags (Task 3). Loaded dynamically so a module not written yet
+// fails these tests only, not the whole page.
+const places = await import("../js/places.js").catch(() => ({}));
+const pl = (name) => {
+  if (typeof places[name] !== "function") throw new Error(`places.js has no ${name}()`);
+  return places[name];
+};
+
+test("flagOf: two capital letters make a flag, anything else is null", () => {
+  eq(pl("flagOf")("PT"), "🇵🇹", "Portugal");
+  eq(pl("flagOf")("FR"), "🇫🇷", "France");
+  eq(pl("flagOf")("pt"), null, "lower case is not a country code");
+  eq(pl("flagOf")(""), null, "empty");
+  eq(pl("flagOf")("PRT"), null, "three letters");
+});
+
+test("tripFlag: an away event in another country shows that country's flag", () => {
+  pl("setPlaces")({ porto: "PT", france: "FR", tarragona: "ES" });
+  eq(pl("tripFlag")({ category: { type: "transport" }, city: "porto" }), "🇵🇹", "a flight to Porto");
+  eq(pl("tripFlag")({ category: { type: "accommodation" }, city: "france" }), "🇫🇷", "a stay in France");
+  eq(pl("tripFlag")({ category: { type: "transport" }, city: "barcelona" }), null, "a flight home has no trip flag");
+  eq(pl("tripFlag")({ category: { type: "accommodation" }, city: "tarragona" }), null, "Spain has no trip flag");
+  eq(pl("tripFlag")({ category: { type: "transport" }, city: "atlantis" }), null, "an unknown city has no flag");
+  eq(pl("tripFlag")({ category: { type: "live-music" }, city: "porto" }), null, "a non-away event has no flag");
+});
+
+test("isHomeward: a transport event to Barcelona, and nothing else", () => {
+  eq(pl("isHomeward")({ category: { type: "transport" }, city: "barcelona" }), true, "a flight to Barcelona");
+  eq(pl("isHomeward")({ category: { type: "accommodation" }, city: "barcelona" }), false, "a hotel in Barcelona is not homeward");
+  eq(pl("isHomeward")({ category: { type: "transport" }, city: "porto" }), false, "a flight to Porto is not homeward");
+});
+
+test("setPlaces with an empty or missing map clears the places and does not throw", () => {
+  pl("setPlaces")({ porto: "PT" });
+  pl("setPlaces")({});
+  eq(pl("tripFlag")({ category: { type: "transport" }, city: "porto" }), null, "after an empty map the Porto flight has no flag");
+  pl("setPlaces")({ porto: "PT" });
+  pl("setPlaces")(null);
+  eq(pl("tripFlag")({ category: { type: "transport" }, city: "porto" }), null, "after null the Porto flight has no flag");
+  eq(pl("countryOf")("porto"), null, "countryOf is null with no map");
+});
+
+test("countryOf: the country a city was set to, or null", () => {
+  pl("setPlaces")({ porto: "PT" });
+  eq(pl("countryOf")("porto"), "PT", "a known city");
+  eq(pl("countryOf")("atlantis"), null, "an unknown city");
+});
+
+test("constants: home is Barcelona in Spain, and AWAY is owned by places.js and re-exported by cal-model", async () => {
+  eq(places.HOME_CITY, "barcelona", "home city");
+  eq(places.HOME_COUNTRY, "ES", "home country");
+  eq(places.AWAY, ["transport", "accommodation", "business-trip"], "the away categories");
+  const cm = await import("../js/cal-model.js");
+  eq(cm.AWAY, places.AWAY, "cal-model exports the same AWAY list");
+});
