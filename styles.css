@@ -286,6 +286,8 @@ button.lc-title:hover, .lc-d:hover, .lc-handle:hover, .ag-d:hover { box-shadow: 
 /* a free long weekend: the outline of an event, with the add icon at its end */
 .evc.lw { background: none; color: var(--md-sys-color-on-surface); box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant); }
 .evc.lw .lw-add { flex: none; margin-left: auto; }
+.evc.lw .lw-ic { flex: none; color: var(--md-sys-color-on-surface-variant); }
+.ymos > :only-child { grid-column: 1 / -1; }
 
 
 /* ---------- the sheet system (Task 4): sheet, form, menus, dialogs, pickers ----------

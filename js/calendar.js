@@ -280,7 +280,7 @@ function agendaHtml() {
    engine's (scale.js), only the rows differ. */
 function lwCard(lw) {
   const title = longWeekendTitle(lw);
-  return `<div class="evc lw"><span class="evc-em m3-emoji" aria-hidden="true">🗓️</span>`
+  return `<div class="evc lw">${ms("event_available", "lw-ic")}`
     + `<span class="evc-t"><span class="evc-name m3-body-l">${esc(title)}</span>`
     + `${lw.holiday ? `<span class="m3-body-s">${esc(lw.holiday)}</span>` : ""}</span>`
     + `<button type="button" class="m3-icon-btn lw-add" data-act="lw-add" data-start="${esc(lw.start)}" data-end="${esc(lw.end)}" aria-label="Add an event for ${esc(title)}">${ms("add")}</button></div>`;
