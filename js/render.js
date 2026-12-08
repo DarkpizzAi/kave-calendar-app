@@ -22,7 +22,7 @@ import { escapeHtml, copyText, markJump } from "./util.js";
 import { PALETTES, SEED_HEX, toSeed, applyPalette, themeBootRan } from "./theme.js";
 import { status as syncStatus, checkToken } from "./sync.js";
 import { ms, ICON } from "./chrome-icons.js";
-import { calendarHtml, afterCalendar, backToToday, todaysCount, archiveHtml, archiveOpened, archivePickYear } from "./calendar.js";
+import { calendarHtml, yearHtml, afterCalendar, backToToday, todaysCount, archiveHtml, archiveOpened, archivePickYear } from "./calendar.js";
 import { refreshSheet, sheetOwnsPop, openLevel } from "./sheet.js";
 import { openSearch, onSearchPop, searchIsOpen, refreshSearch } from "./search.js";
 import { syncBarOn } from "./sync.js";
@@ -51,10 +51,11 @@ export const actions = { sync: null, add: null };
    Trips and Radar left the navigation and live in the Roadmap until they are
    built; Settings is a page in the menu drawer, not a tab. */
 export const VIEWS = {
-  calendar: "Calendar",
+  calendar: "Week",
+  year: "Year",
   insights: "Insights",
 };
-const VIEW_ICON = { calendar: "calendar_month", insights: "insights" };
+const VIEW_ICON = { calendar: "calendar_month", year: "calendar_month", insights: "insights" };
 
 let current = "calendar";
 
@@ -84,7 +85,7 @@ let tabBackRequested = false; // history.back() sent for it, popstate not landed
 
 export function setView(name, fromPop = false) {
   if (!VIEWS[name]) return;
-  if (name === current && name === "calendar") { backToToday(); return; }
+  if (name === current && (name === "calendar" || name === "year")) { backToToday(); return; }
   if (name !== "calendar" && current === "calendar" && !tabHist) {
     try { history.pushState({ compassTab: name }, ""); tabHist = true; } catch { tabHist = false; }
   } else if (name === "calendar" && tabHist && !fromPop) {
@@ -106,7 +107,7 @@ export function setView(name, fromPop = false) {
      was still on snapped the list to its first day, and the next tab opened
      that far down (52px on a phone, Isa 05/11/2026). The snap line belongs to
      the Calendar only. */
-  if (name !== "calendar") main.style.scrollPaddingTop = "";
+  if (name !== "calendar" && name !== "year") main.style.scrollPaddingTop = "";
   main.scrollTop = 0;
   if (ghost) {
     main.style.opacity = "0";
@@ -353,6 +354,7 @@ function navItems(kind) {
 
 let firstDraw = true;
 export const isCalendar = () => current === "calendar" && !gateStep();
+export const isYear = () => current === "year" && !gateStep();
 
 export function render() {
   const main = $("view");
@@ -377,13 +379,13 @@ export function render() {
   const before = { top: main.scrollTop, height: main.scrollHeight, first: firstDraw };
   $("tabName").textContent = VIEWS[current];
   markJump(300); // rewriting the list moves its scroll: the reader did not
-  main.innerHTML = current === "calendar" ? calendarHtml() : insightsHtml();
-  main.classList.toggle("is-cal", current === "calendar");
+  main.innerHTML = current === "calendar" ? calendarHtml() : current === "year" ? yearHtml() : insightsHtml();
+  main.classList.toggle("is-cal", current === "calendar" || current === "year");
   /* the + adds to the calendar: it shows on that tab only (Isa, 05/11/2026) */
   $("fab").hidden = current !== "calendar";
   $("nav").innerHTML = navItems("bar");
   $("railItems").innerHTML = navItems("rail");
-  if (current === "calendar") { afterCalendar(main, before); firstDraw = false; }
+  if (current === "calendar" || current === "year") { afterCalendar(main, before); firstDraw = false; }
   refreshSheet();
   refreshPage();
   refreshSearch();

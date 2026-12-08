@@ -9,7 +9,7 @@
 
 import { sizeClass } from "../m3/kave-m3.js";
 import { initTheme } from "./theme.js";
-import { render, isCalendar, dataSync, actions, currentView } from "./render.js";
+import { render, isCalendar, isYear, dataSync, actions, currentView } from "./render.js";
 import { wire, showBanner, initStatusUi } from "./wire.js";
 import { appData } from "./data.js";
 import { store } from "./store.js";
@@ -73,7 +73,7 @@ initTicketView({ data, banner: showBanner });
 initSearch({ data });
 initStatusUi();
 setDayAdd(newEventForm); // F21: the day-level sheet's own "+"
-initCalendar({ data, render, isCalendar, sync: syncNow, add: newEventForm });
+initCalendar({ data, render, isCalendar, isYear, sync: syncNow, add: newEventForm });
 render();
 syncNow();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });

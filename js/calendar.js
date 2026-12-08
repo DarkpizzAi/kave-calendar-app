@@ -20,7 +20,10 @@ import { applyDetail, isTheirs } from "./filter.js";
 import { store } from "./store.js";
 import { indexByDay, eventsOn, pickDayIcon, iconsOf, todaysCount as cmTodaysCount, hasOpenTodos,
   agendaDays, stripWeek, monthCells, pinPick, clampDay, clampMonth, addMonths,
-  categoryGroup, stripGesture, rowMeta, wheelNotch, wheelTarget } from "./cal-model.js";
+  categoryGroup, stripGesture, rowMeta, wheelNotch, wheelTarget,
+  stripEmoji, monthEmojis, yearEvents, yearMonths, stripHalf } from "./cal-model.js";
+import { longWeekends, freeLongWeekends, longWeekendTitle } from "./long-weekends.js";
+import { scaleOf } from "./scale.js";
 import { tick, brrr, calm, toToday } from "./haptics.js";
 import { openLevel } from "./sheet.js";
 import { ms, offlineCardHtml } from "./chrome-icons.js";
@@ -43,8 +46,24 @@ const S = {
   box: null,      // the day in the agenda's fixed box (the rule's, see pinPick)
 };
 
-let ctx = null;          // { data, render, isCalendar, sync, add }
+/* The Year tab's own strip state. Its selected month lives in S.sel (a day,
+   so Week finds its day again when the reader goes back); YR holds only what
+   Week does not share: whether the half-year is open. */
+const YR = { open: false };
+/* Which tab the body was last drawn as: a switch resets the box and the
+   fresh-open rule, a redraw of the same tab keeps them. */
+let drawnAs = "calendar";
+
+let ctx = null;          // { data, render, isCalendar, isYear, sync, add }
 let frame = null;        // what this draw is built from; rebuilt every draw
+/* Either scale's tab: the engine (scroll, snap, box, glide) serves both. */
+const onTab = () => ctx.isCalendar() || ctx.isYear();
+const isYearTab = () => !!ctx && ctx.isYear();
+/* The row the agenda rests on: a day (Week) or its month (Year). */
+const anchor = () => (isYearTab() ? S.sel.slice(0, 7) : S.sel);
+/* A month as the day the Year tab selects: today in this month, else its
+   first day. The state stays a day, so Week finds its day again. */
+const unitDay = (ym) => (ym === frame.today.slice(0, 7) ? frame.today : `${ym}-01`);
 
 const view = () => document.getElementById("view");
 const expanded = () => document.documentElement.dataset.size === "expanded";
@@ -84,7 +103,8 @@ function buildFrame() {
 function dayEmoji(d) {
   const evs = frame.on(d).filter((e) => e.status !== "cancelled");
   const best = pickDayIcon(evs, d, { order: frame.order, me: frame.me });
-  return best ? { emo: iconFor(best.a, best.e, frame.me), grey: frame.grey(best.e) } : null;
+  /* a trip away shows its country's flag (places.js); the way home keeps its icon */
+  return best ? { emo: stripEmoji(best.e, frame.me), grey: frame.grey(best.e) } : null;
 }
 
 function dayBtn(d, kind, inMonth) {
@@ -125,6 +145,42 @@ function stripInner() {
   return `<div class="lc-in">${offlineCardHtml()}${head}${body}${handle}</div>`;
 }
 
+/* ---- the Year strip ----
+   Closed: the half-year the selected month sits in, six months in one row,
+   one emoji each. Open: the same six as a 3 x 2 grid, a 2 x 2 of emoji in
+   each month. Wide: the whole year, two rows of six, always open (a side pane). */
+const SHORTM = MONTHS.map((m) => m.slice(0, 3));
+const todayMonth = () => frame.today.slice(0, 7);
+function yearCell(ym, open) {
+  const emos = monthEmojis(frame.all, ym, { me: frame.me, order: frame.order, max: open ? 4 : 1 });
+  const n = yearEvents(frame.all, ym).length;
+  const cls = ["lc-d", "ym", ym === todayMonth() ? "today" : "", ym === S.sel.slice(0, 7) ? "sel" : "", ym < todayMonth() ? "past" : ""]
+    .filter(Boolean).join(" ");
+  const label = `${monthTitle(ym)}${ym === todayMonth() ? ", this month" : ""}${n ? `, ${n} event${n === 1 ? "" : "s"}` : ", nothing planned yet"}`;
+  const body = open
+    ? `<span class="ymos" aria-hidden="true">${emos.map((x) => `<span class="ymo m3-emoji${x.grey ? " grey" : ""}">${esc(x.emo)}</span>`).join("")}</span>`
+    : `<span class="emos m3-emoji${emos[0] && emos[0].grey ? " grey" : ""}" aria-hidden="true">${emos[0] ? esc(emos[0].emo) : ""}</span>`;
+  return `<button type="button" class="${cls}" data-ym="${ym}" aria-label="${esc(label)}">`
+    + `<span class="dn m3-label-l">${SHORTM[Number(ym.slice(5, 7)) - 1]}</span>${body}</button>`;
+}
+
+function yearStripInner() {
+  const wide = expanded(), open = YR.open || wide;
+  const ym = S.sel.slice(0, 7), year = ym.slice(0, 4);
+  const name = wide
+    ? `<span class="lc-title"><span class="m3-title-m">${esc(year)}</span></span>`
+    : `<button type="button" class="lc-title" data-act="toggle" aria-expanded="${open}" aria-label="${esc(year)}, ${open ? "show one half-year" : "show the whole year"}"><span class="m3-title-m">${esc(year)}</span></button>`;
+  const chev = (act, icon, lbl) => `<button type="button" class="m3-icon-btn lc-chev" data-act="${act}" aria-label="${lbl}">${ms(icon)}</button>`;
+  const title = `<span class="lc-name">${chev("yprev", "chevron_left", "Previous year")}${name}${chev("ynext", "chevron_right", "Next year")}</span>`;
+  const head = `<div class="lc-head">${title}<span class="sp"></span>`
+    + `<button type="button" class="lc-title" data-act="today" aria-label="Back to today"><span class="m3-title-m">Today</span></button></div>`;
+  const months = wide ? yearMonths(year) : stripHalf(ym);
+  const body = `<div class="lc-year${open ? " open" : ""}${wide ? " all" : ""}">${months.map((m) => yearCell(m, open)).join("")}</div>`;
+  const handle = wide ? ""
+    : `<button type="button" class="lc-handle" data-act="toggle" aria-label="${open ? "Show one half-year" : "Show the whole year"}"><span></span></button>`;
+  return `<div class="lc-in">${offlineCardHtml()}${head}${body}${handle}</div>`;
+}
+
 /* Redraw the strip in place. When its height changes (the month opens or
    closes, or a month needs a sixth row) the height animates, 400ms
    emphasized; after a swipe the new week or month slides in. Reduced motion:
@@ -135,16 +191,16 @@ function redrawStrip() {
   const h0 = t.offsetHeight;
   /* keyboard focus survives the redraw: the same control is focused again */
   const f = document.activeElement && t.contains(document.activeElement) ? document.activeElement : null;
-  const key = f && (f.dataset.day ? `[data-day="${f.dataset.day}"]` : f.dataset.act ? `[data-act="${f.dataset.act}"]` : "");
+  const key = f && (f.dataset.day ? `[data-day="${f.dataset.day}"]` : f.dataset.ym ? `[data-ym="${f.dataset.ym}"]` : f.dataset.act ? `[data-act="${f.dataset.act}"]` : "");
   t.getAnimations().forEach((a) => a.cancel());
   /* snapping off before the strip can change height: measuring it below lays
      the page out, and a snapped list would be re-snapped to the old line
      there and then (the day ends up under an opening month) */
   const mn = view();
   if (mn) mn.classList.add("settling");
-  t.innerHTML = stripInner();
+  t.innerHTML = isYearTab() ? yearStripInner() : stripInner();
   if (key) { const again = t.querySelector(key); if (again && !again.disabled) again.focus({ preventScroll: true }); }
-  const h1 = t.offsetHeight, body = t.querySelector(".lc-week, .lc-grid");
+  const h1 = t.offsetHeight, body = t.querySelector(".lc-week, .lc-grid, .lc-year");
   if (h0 && Math.abs(h1 - h0) > 2) {
     stripMoving(400);
     play(t, [{ height: `${h0}px` }, { height: `${h1}px` }], 400, EASE.emphasized);
@@ -203,14 +259,52 @@ function agendaRow(d) {
 
 function agendaHtml() {
   const out = ['<div class="ag-pin" aria-hidden="true"><div class="ag-box"></div></div>'];
+  const sc = scaleOf("calendar");
   let last = "";
-  for (const d of agendaDays(frame.range.min, frame.range.max)) {
-    const ym = d.slice(0, 7);
-    if (ym !== last) {
+  for (const d of sc.rows(frame.range.min, frame.range.max)) {
+    const key = sc.headKey(d);
+    if (key !== last) {
       out.push(`<h2 class="mhead m3-title-m">${esc(monthName(d))}${d.slice(0, 4) !== frame.thisYear ? " " + d.slice(0, 4) : ""}</h2>`);
-      last = ym;
+      last = key;
     }
     out.push(agendaRow(d));
+  }
+  return out.join("");
+}
+
+/* ---- the Year agenda ----
+   One row per month of the range, with the year as its heading where each
+   year starts. A month row lists its free long weekends first (a card with an
+   add icon), then its events earliest first; a month with nothing says so. Rows, pin line and box are the Week
+   engine's (scale.js), only the rows differ. */
+function lwCard(lw) {
+  const title = longWeekendTitle(lw);
+  return `<div class="evc lw"><span class="evc-em m3-emoji" aria-hidden="true">🗓️</span>`
+    + `<span class="evc-t"><span class="evc-name m3-body-l">${esc(title)}</span>`
+    + `${lw.holiday ? `<span class="m3-body-s">${esc(lw.holiday)}</span>` : ""}</span>`
+    + `<button type="button" class="m3-icon-btn lw-add" data-act="lw-add" data-start="${esc(lw.start)}" data-end="${esc(lw.end)}" aria-label="Add an event for ${esc(title)}">${ms("add")}</button></div>`;
+}
+
+function yearRow(ym, lws) {
+  const evs = yearEvents(frame.all, ym);
+  const body = lws.filter((x) => x.start.slice(0, 7) === ym).map(lwCard).join("") + evs.map((e) => card(e, e.start)).join("");
+  const cls = ["ag", ym === todayMonth() ? "today" : "", ym === S.sel.slice(0, 7) ? "sel" : "", body ? "" : "empty", ym < todayMonth() ? "past" : ""]
+    .filter(Boolean).join(" ");
+  const note = body ? "" : '<span class="ag-note m3-body-s">Nothing planned yet</span>';
+  return `<div class="${cls}" data-row="${ym}">`
+    + `<button type="button" class="ag-d" data-act="ymonth" data-ym="${ym}" aria-label="Open ${esc(monthTitle(ym))}">`
+    + `<span class="ag-dn m3-title-m">${SHORTM[Number(ym.slice(5, 7)) - 1]}</span></button>`
+    + `<div class="ag-evs">${body}${note}</div></div>`;
+}
+
+function yearAgenda(lws) {
+  const sc = scaleOf("year");
+  const out = ['<div class="ag-pin" aria-hidden="true"><div class="ag-box"></div></div>'];
+  let last = "";
+  for (const ym of sc.rows(frame.range.min, frame.range.max)) {
+    const key = sc.headKey(ym);
+    if (key !== last) { out.push(`<h2 class="mhead m3-title-m">${esc(sc.heading(ym))}</h2>`); last = key; }
+    out.push(yearRow(ym, lws));
   }
   return out.join("");
 }
@@ -232,23 +326,45 @@ function ensureYears() {
 }
 
 /* ---- the tab ---- */
+/* Which scale the body was drawn as. A switch to another tab (Week, Year)
+   clears the box, and that tab opens on the selected day, as a first draw. */
+function enterTab(as) {
+  const switched = drawnAs !== as;
+  drawnAs = as;
+  if (switched) S.box = null;
+  return switched;
+}
+
 export function calendarHtml() {
-  S.fresh = !document.querySelector("#view .cal");
+  S.fresh = enterTab("calendar") || !document.querySelector("#view .cal");
   rowCache = null;
   frame = buildFrame();
   ensureYears();
   return `<div class="cal"><div class="lc" data-live>${stripInner()}</div><div class="cal-agenda">${agendaHtml()}</div></div>`;
 }
 
+/* The Year tab: the same engine on the month scale. The strip opens on the
+   current month (the selected day's month, which starts as today), and the
+   agenda starts on that month's row. */
+export function yearHtml() {
+  S.fresh = enterTab("year") || !document.querySelector("#view .cal");
+  rowCache = null;
+  frame = buildFrame();
+  ensureYears();
+  const lws = freeLongWeekends(longWeekends(frame.range.min, frame.range.max), ctx.data.events(), frame.me, frame.today);
+  return `<div class="cal"><div class="lc" data-live>${yearStripInner()}</div><div class="cal-agenda">${yearAgenda(lws)}</div></div>`;
+}
+
 /* After the tab's HTML is in place: a tab that was not on screen opens on the
-   selected day; a redraw for new data keeps where the reader was. */
+   selected day (its month, on Year); a redraw for new data keeps where the
+   reader was. */
 export function afterCalendar(mn, before) {
   mn.classList.remove("fast");
   if (S.fresh) {
     S.touched = false;
-    goTo(S.sel, false);
+    goTo(anchor(), false);
     /* the fonts change row heights a little once they arrive */
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { rowCache = null; if (!S.touched && ctx.isCalendar()) goTo(S.sel, false); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { rowCache = null; if (!S.touched && onTab()) goTo(anchor(), false); });
   } else {
     mn.scrollTop = before.top;
     markJump(400); // the redraw's scroll event may land after render()'s own mark
@@ -469,7 +585,7 @@ function syncBox() {
    glide, back to today) moves the box but leaves the strip on the day the
    app went to. */
 function onScroll() {
-  if (!ctx.isCalendar() || !frame) return;
+  if (!onTab() || !frame) return;
   track(view());
   syncBox();
   if (isJumping()) return;
@@ -478,7 +594,7 @@ function onScroll() {
 }
 /* the pin line moved under a still list: the same rule, but not the reader's scroll */
 function pinMoved() {
-  if (!ctx.isCalendar() || !frame) return;
+  if (!onTab() || !frame) return;
   syncBox();
   if (!isJumping()) followBox();
 }
@@ -489,16 +605,23 @@ function pinMoved() {
    the snap back on mid-fling and stop it dead. */
 function followBox(force) {
   const cur = S.box;
-  if (!cur || cur === S.sel) return;
+  if (!cur || cur === anchor()) return;
   if (!force && (M.fast || (moving() && !sameStrip(cur)))) return;
-  const prev = S.sel, crossed = cur.slice(0, 7) !== prev.slice(0, 7);
+  const prev = S.sel;
+  if (isYearTab()) {
+    /* the box is a month: the selected day becomes that month's */
+    S.sel = clampDay(unitDay(cur), frame.range.min, frame.range.max);
+    moveStripSel(prev);
+    return;
+  }
+  const crossed = cur.slice(0, 7) !== prev.slice(0, 7);
   S.sel = cur;
   if (!S.open || expanded() || crossed) S.month = cur.slice(0, 7);
   moveStripSel(prev);
 }
-/* the day is in the week or month the strip shows: its box can glide there */
+/* the day (or, on Year, the month) is in the week, month or half-year the strip shows: its box can glide there */
 function sameStrip(d) {
-  const t = stripEl(), c = t && t.querySelector(`.lc-week [data-day="${d}"], .lc-grid [data-day="${d}"]:not(.out)`);
+  const t = stripEl(), c = t && t.querySelector(`.lc-week [data-day="${d}"], .lc-grid [data-day="${d}"]:not(.out), .lc-year [data-ym="${d}"]`);
   return !!c && !c.disabled;
 }
 
@@ -525,7 +648,7 @@ function track(mn) {
   if (M.v > FAST) {
     if (!M.fast && !isJumping() && !mn.classList.contains("gliding")) { brrr(); M.buzz = true; }
     M.fast = true;
-    if (ctx.isCalendar() && !mn.classList.contains("gliding") && !mn.classList.contains("fast")) mn.classList.add("fast");
+    if (onTab() && !mn.classList.contains("gliding") && !mn.classList.contains("fast")) mn.classList.add("fast");
   /* only stop a buzz this fling started: Today's own buzz must run to its landing tick */
   } else if (M.fast && M.v < FAST / 2) { M.fast = false; if (M.buzz) { M.buzz = false; calm(); } if (!isJumping()) followBox(); }
   clearTimeout(M.rest);
@@ -540,7 +663,7 @@ const WHEEL_STEP_MS = 600;
 let wheelPending = null, wheelStepAt = 0;
 function onWheelStep(e) {
   const dir = wheelNotch(e);
-  if (!dir || !ctx.isCalendar() || !frame || layerUp()) return;
+  if (!dir || !onTab() || !frame || layerUp()) return;
   const list = rows();
   if (!list.length) return;
   e.preventDefault();
@@ -548,11 +671,11 @@ function onWheelStep(e) {
   const pending = now - wheelStepAt < WHEEL_STEP_MS ? wheelPending : null;
   const i = wheelTarget({ dir, count: list.length, current: list.findIndex((r) => r.day === S.box), pending });
   wheelPending = i; wheelStepAt = now;
-  pickDay(list[i].day);
+  if (isYearTab()) pickYm(list[i].day); else pickDay(list[i].day);
 }
 function onWheel() {
   const now = performance.now(), mn = view();
-  if (ctx.isCalendar() && mn && now - M.wheelAt < WHEEL_BURST_MS && !mn.classList.contains("fast")) mn.classList.add("fast");
+  if (onTab() && mn && now - M.wheelAt < WHEEL_BURST_MS && !mn.classList.contains("fast")) mn.classList.add("fast");
   M.wheelAt = now;
 }
 function rest() {
@@ -561,7 +684,7 @@ function rest() {
   M.fast = false;
   const mn = view();
   if (!mn) return;
-  if (!ctx.isCalendar() || !frame) { mn.classList.remove("fast"); return; }
+  if (!onTab() || !frame) { mn.classList.remove("fast"); return; }
   if (mn.classList.contains("fast")) {
     /* a notch may still be on its way, or a finger still down: wait for both */
     if (performance.now() - M.wheelAt < REST_MS || M.touching) { M.rest = setTimeout(rest, REST_MS); return; }
@@ -596,6 +719,8 @@ function nearestSnap(mn) {
    anything else redraws the strip, with its own slide. */
 let ghost = null;
 function moveStripSel(prev) {
+  /* Year's strip is six or twelve small cells: it simply redraws */
+  if (isYearTab()) { redrawStrip(); return; }
   const t = stripEl(), body = t && t.querySelector(".lc-week, .lc-grid");
   const from = body && body.querySelector(`[data-day="${prev}"]`), to = body && body.querySelector(`[data-day="${S.sel}"]`);
   const title = t && t.querySelector(".lc-head .m3-title-m");
@@ -627,6 +752,33 @@ function pickDay(d) {
   goTo(S.sel, true);
 }
 
+/* Year: a tap on a month glides the agenda to its row; the strip shows it. */
+function pickYm(ym) {
+  const prev = S.sel;
+  S.sel = clampDay(unitDay(ym), frame.range.min, frame.range.max);
+  moveStripSel(prev);
+  goTo(ym, true);
+}
+/* Year: move the selected month by n months (a swipe, or a year chevron).
+   Returns false at either end of the range, where nothing moves. */
+function yearStep(n) {
+  const from = S.sel.slice(0, 7), m = clampMonth(addMonths(from, n), frame.range.min, frame.range.max);
+  if (m === from) return false;
+  S.sel = clampDay(unitDay(m), frame.range.min, frame.range.max);
+  goTo(m, true);
+  return true;
+}
+/* Year's chevrons: a year on, or back, the same month. */
+function stepYear(s) {
+  if (!frame) return;
+  const from = S.sel.slice(0, 7), m = clampMonth(addMonths(from, 12 * s), frame.range.min, frame.range.max);
+  if (m === from) return;
+  S.fx = s;
+  S.sel = clampDay(unitDay(m), frame.range.min, frame.range.max);
+  redrawStrip();
+  goTo(m, true);
+}
+
 /* The month chevrons. The open month (or the wide grid) shows the next
    month, as a swipe does; the closed week strip goes to that month's first
    day (today, for this month) and the agenda glides there. */
@@ -654,7 +806,7 @@ export function backToToday() {
   S.month = S.sel.slice(0, 7);
   moveStripSel(prev);
   /* the haptic follows the glide: a buzz while it moves, a tick on landing */
-  const ms = goTo(S.sel, true);
+  const ms = goTo(anchor(), true);
   if (ms >= 0) toToday(ms);
 }
 
@@ -663,15 +815,23 @@ export function backToToday() {
 const layerUp = () => { const s = document.querySelector(".shell"); return !!(s && s.inert); };
 
 function onClick(e) {
-  if (!ctx.isCalendar() || !frame || layerUp()) return;
-  const b = e.target.closest("#view [data-day], #view [data-act]");
+  if (!onTab() || !frame || layerUp()) return;
+  const b = e.target.closest("#view [data-day], #view [data-act], #view [data-ym]");
   if (!b) return;
   if (b.dataset.day) pickDay(b.dataset.day);
+  else if (b.dataset.ym && !b.dataset.act) pickYm(b.dataset.ym);
   else {
     const a = b.dataset.act;
-    if (a === "toggle") { S.open = !S.open; S.month = S.sel.slice(0, 7); redrawStrip(); }
+    if (a === "toggle") {
+      if (isYearTab()) { YR.open = !YR.open; redrawStrip(); }
+      else { S.open = !S.open; S.month = S.sel.slice(0, 7); redrawStrip(); }
+    }
     else if (a === "today") backToToday();
     else if (a === "mprev" || a === "mnext") stepMonth(a === "mnext" ? 1 : -1);
+    else if (a === "yprev" || a === "ynext") stepYear(a === "ynext" ? 1 : -1);
+    else if (a === "ymonth") pickYm(b.dataset.ym);
+    /* a long weekend's add: the new-event form starts on its first day and ends on its last (Task 8 takes the end) */
+    else if (a === "lw-add") ctx.add(b.dataset.start, b.dataset.end);
     else if (a === "day") openLevel({ kind: "day", d: b.dataset.d });
     else if (a === "event") {
       e.stopPropagation();
@@ -777,7 +937,7 @@ export function closeMenus() { return false; }
 /* ---- gestures on the strip ---- */
 function stripGestures(mn) {
   let g = null, swiped = false;
-  const body = () => mn.querySelector("[data-live] .lc-week, [data-live] .lc-grid");
+  const body = () => mn.querySelector("[data-live] .lc-week, [data-live] .lc-grid, [data-live] .lc-year");
   const spring = () => {
     const b = body();
     if (!b || !b.style.transform) return;
@@ -786,7 +946,7 @@ function stripGestures(mn) {
     play(b, [{ transform: tr }, { transform: "none" }], 250, EASE.decelerate);
   };
   mn.addEventListener("pointerdown", (e) => {
-    g = !layerUp() && ctx.isCalendar() && e.button <= 0 && e.target.closest("[data-live]") ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+    g = !layerUp() && onTab() && e.button <= 0 && e.target.closest("[data-live]") ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
   });
   /* the week or month follows the finger sideways */
   document.addEventListener("pointermove", (e) => {
@@ -805,6 +965,18 @@ function stripGestures(mn) {
     /* a swipe ends on a day; that is not a tap (cleared after 60ms) */
     swiped = true;
     setTimeout(() => { swiped = false; }, 60);
+    /* Year: a swipe moves half a year closed, a whole year open (the month
+       row the agenda rests on follows); a swipe up or down opens and closes */
+    if (isYearTab()) {
+      const ys = act === "next" ? 1 : -1;
+      if (act === "next" || act === "prev") {
+        if (!yearStep(ys * (YR.open || expanded() ? 12 : 6))) return;
+        S.fx = ys;
+      } else if (!expanded()) YR.open = act === "open";
+      else return;
+      redrawStrip();
+      return;
+    }
     const open = S.open || expanded(), s = act === "next" ? 1 : -1;
     if (act === "next" || act === "prev") {
       /* at either end of the range nothing moves: no empty month, no week
@@ -834,7 +1006,7 @@ function stripGestures(mn) {
 export function initCalendar(c) {
   ctx = c;
   const mn = view();
-  onBarMove((o, H) => { if (ctx.isCalendar()) followBar(o, H); });
+  onBarMove((o, H) => { if (onTab()) followBar(o, H); });
   mn.addEventListener("scroll", onScroll, { passive: true });
   for (const ev of ["wheel", "touchstart", "pointerdown"]) mn.addEventListener(ev, takeOver, { passive: true });
   mn.addEventListener("wheel", onWheel, { passive: true });
@@ -848,6 +1020,6 @@ export function initCalendar(c) {
   window.addEventListener("resize", () => {
     rowCache = null;
     const now = document.documentElement.dataset.size;
-    if (now !== size) { size = now; if (ctx.isCalendar()) ctx.render(); }
+    if (now !== size) { size = now; if (onTab()) ctx.render(); }
   });
 }

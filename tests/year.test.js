@@ -360,3 +360,21 @@ test("normaliseCatalogue: keeps only the well-shaped parts, so only those are st
   eq(Object.getPrototypeOf(hostile.places.cities), null, "the cities object has no prototype");
   eq(catalogueSync.normaliseCatalogue(5), { places: { cities: {} }, extra: { added: [], never: [] } }, "junk gives the empty shape");
 });
+
+// The one engine, two scales (js/scale.js). Loaded dynamically, so a module not
+// written yet fails only these tests.
+const scaleMod = await import("../js/scale.js").catch(() => ({}));
+const scaleOf = (view) => {
+  if (typeof scaleMod.scaleOf !== "function") throw new Error("scale.js has no scaleOf()");
+  return scaleMod.scaleOf(view);
+};
+
+test("scaleOf(year): the months a range touches, and the year as the heading", () => {
+  eq(scaleOf("year").rows("2026-12-15", "2027-02-10"), ["2026-12", "2027-01", "2027-02"], "three months across the year end");
+  eq(scaleOf("year").heading("2027-01"), "2027", "the heading is the year");
+});
+
+test("scaleOf(calendar): the days a range holds, and the month as the heading", () => {
+  eq(scaleOf("calendar").rows("2027-01-30", "2027-02-01"), ["2027-01-30", "2027-01-31", "2027-02-01"], "the three days");
+  ok(scaleOf("calendar").heading("2027-01-30").includes("2027"), "the heading names the month and year");
+});

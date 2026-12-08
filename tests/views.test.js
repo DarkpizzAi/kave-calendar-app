@@ -84,10 +84,11 @@ test("iconFor only ever returns a catalogue icon or one custom emoji", () => {
 });
 
 /* ---- navigation (Material 3 shell) ---- */
-test("navigation: two tabs, Trips and Radar in the roadmap", async () => {
+test("navigation: Week, Year and Insights, Trips and Radar in the roadmap", async () => {
   const { VIEWS } = await import("../js/render.js");
   const { ROADMAP } = await import("../js/view-roadmap.js");
-  eq(Object.keys(VIEWS), ["calendar", "insights"]);
+  /* Year joined the tabs (Task 7): the id "calendar" stays, and it is the Week tab */
+  eq(Object.keys(VIEWS), ["calendar", "year", "insights"]);
   eq(ROADMAP.map((r) => r.key), ["calendar", "insights", "trips", "radar"]);
   eq(ROADMAP.map((r) => r.live), [true, true, false, false]);
 });

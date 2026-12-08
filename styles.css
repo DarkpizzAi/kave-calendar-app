@@ -270,6 +270,25 @@ button.lc-title:hover, .lc-d:hover, .lc-handle:hover, .ag-d:hover { box-shadow: 
 [data-size="expanded"] .lc-in { padding: 8px 12px 12px; }
 [data-size="expanded"] .lc { box-shadow: none; }
 
+/* ---------- Year: the same strip and agenda on the month scale (Task 7) ----------
+   Closed: the half-year, six months in one row, one emoji each. Open: a 3 x 2
+   grid, a 2 x 2 of emoji in each month. Wide: the whole year, six by two. Only
+   the two fills are coloured; a long-weekend card is an outline, so it is never
+   a third fill. */
+.lc-year { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.lc-year.open { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lc-year.all { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.lc-d.ym { gap: 2px; padding: 6px 0 8px; min-height: 56px; }
+.lc-d.ym .dn { height: 24px; }
+.lc-year.open .lc-d.ym, [data-size="expanded"] .lc-year.all .lc-d.ym { min-height: 88px; }
+.lc-d.ym .emos { height: 24px; font-size: 18px; }
+.ymos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 16px; place-items: center; height: 36px; width: 100%; }
+.ymo { font-size: 14px; line-height: 16px; }
+.ymo.grey { filter: grayscale(1); opacity: .6; }
+/* a free long weekend: the outline of an event, with the add icon at its end */
+.evc.lw { background: none; color: var(--md-sys-color-on-surface); box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant); }
+.evc.lw .lw-add { flex: none; margin-left: auto; }
+
 
 /* ---------- the sheet system (Task 4): sheet, form, menus, dialogs, pickers ----------
    Sheets, the form and the layers over them live outside .shell (sheet.js), so
