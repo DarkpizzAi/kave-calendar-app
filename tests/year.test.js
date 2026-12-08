@@ -378,3 +378,13 @@ test("scaleOf(calendar): the days a range holds, and the month as the heading", 
   eq(scaleOf("calendar").rows("2027-01-30", "2027-02-01"), ["2027-01-30", "2027-01-31", "2027-02-01"], "the three days");
   ok(scaleOf("calendar").heading("2027-01-30").includes("2027"), "the heading names the month and year");
 });
+
+test("stripEmoji: Week draws the activity pickDayIcon picked, not the event's first", () => {
+  const e = { id: "two", title: "two", start: "2027-05-12", end: null, owner: "shared", status: "planned",
+    activities: [{ type: "eating", icon: "🍴" }, { type: "live-music", icon: "🎶" }] };
+  const best = cm("pickDayIcon")([e], "2027-05-12", { me: "isa" });
+  eq(best.a.type, "live-music", "pickDayIcon picks live music over eating on this day");
+  eq(cm("stripEmoji")(e, "isa", best.a), iconFor(best.a, e, "isa"), "stripEmoji with the picked activity gives its icon");
+  eq(cm("stripEmoji")(e, "isa", best.a), "🎶", "the live music icon");
+  eq(cm("stripEmoji")(e, "isa"), "🍴", "with no pick, the first activity is used (the Year month rule)");
+});

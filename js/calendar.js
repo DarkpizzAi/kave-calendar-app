@@ -103,8 +103,8 @@ function buildFrame() {
 function dayEmoji(d) {
   const evs = frame.on(d).filter((e) => e.status !== "cancelled");
   const best = pickDayIcon(evs, d, { order: frame.order, me: frame.me });
-  /* a trip away shows its country's flag (places.js); the way home keeps its icon */
-  return best ? { emo: stripEmoji(best.e, frame.me), grey: frame.grey(best.e) } : null;
+  /* the icon is the one pickDayIcon picked; a trip away swaps in its country's flag (places.js), the way home keeps its icon */
+  return best ? { emo: stripEmoji(best.e, frame.me, best.a), grey: frame.grey(best.e) } : null;
 }
 
 function dayBtn(d, kind, inMonth) {
@@ -147,8 +147,8 @@ function stripInner() {
 
 /* ---- the Year strip ----
    Closed: the half-year the selected month sits in, six months in one row,
-   one emoji each. Open: the same six as a 3 x 2 grid, a 2 x 2 of emoji in
-   each month. Wide: the whole year, two rows of six, always open (a side pane). */
+   one emoji each. Open: the whole year, two rows of six, a 2 x 2 of emoji in
+   each month. Wide: the whole year, always open (a side pane). */
 const SHORTM = MONTHS.map((m) => m.slice(0, 3));
 const todayMonth = () => frame.today.slice(0, 7);
 function yearCell(ym, open) {
@@ -174,8 +174,9 @@ function yearStripInner() {
   const title = `<span class="lc-name">${chev("yprev", "chevron_left", "Previous year")}${name}${chev("ynext", "chevron_right", "Next year")}</span>`;
   const head = `<div class="lc-head">${title}<span class="sp"></span>`
     + `<button type="button" class="lc-title" data-act="today" aria-label="Back to today"><span class="m3-title-m">Today</span></button></div>`;
-  const months = wide ? yearMonths(year) : stripHalf(ym);
-  const body = `<div class="lc-year${open ? " open" : ""}${wide ? " all" : ""}">${months.map((m) => yearCell(m, open)).join("")}</div>`;
+  /* open (phone or wide) is the whole year, two rows of six; closed is the half-year the selected month is in */
+  const months = open ? yearMonths(year) : stripHalf(ym);
+  const body = `<div class="lc-year${open ? " open" : ""}">${months.map((m) => yearCell(m, open)).join("")}</div>`;
   const handle = wide ? ""
     : `<button type="button" class="lc-handle" data-act="toggle" aria-label="${open ? "Show one half-year" : "Show the whole year"}"><span></span></button>`;
   return `<div class="lc-in">${offlineCardHtml()}${head}${body}${handle}</div>`;

@@ -428,10 +428,11 @@ export function yearEvents(events, ym) {
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
 }
 
-/* One event's strip emoji: its trip flag if it has one, else its category's
-   emoji for this viewer. */
-export function stripEmoji(e, viewer) {
-  return tripFlag(e) || iconFor(activitiesOf(e)[0] || { type: "none" }, e, viewer);
+/* One event's strip emoji: its trip flag if it has one, else the emoji of the
+   activity it is drawn for (`a`: the one pickDayIcon picked on a day; the
+   event's first by default), for this viewer. */
+export function stripEmoji(e, viewer, a = activitiesOf(e)[0]) {
+  return tripFlag(e) || iconFor(a || { type: "none" }, e, viewer);
 }
 
 /* A month's strip emoji for the Year tab: the Year events of the month, less

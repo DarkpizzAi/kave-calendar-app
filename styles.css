@@ -271,13 +271,11 @@ button.lc-title:hover, .lc-d:hover, .lc-handle:hover, .ag-d:hover { box-shadow: 
 [data-size="expanded"] .lc { box-shadow: none; }
 
 /* ---------- Year: the same strip and agenda on the month scale (Task 7) ----------
-   Closed: the half-year, six months in one row, one emoji each. Open: a 3 x 2
-   grid, a 2 x 2 of emoji in each month. Wide: the whole year, six by two. Only
-   the two fills are coloured; a long-weekend card is an outline, so it is never
-   a third fill. */
+   Closed: the half-year, six months in one row, one emoji each. Open: the
+   whole year, two rows of six, a 2 x 2 of emoji in each month. Wide: the whole
+   year, always open. Only the two fills are coloured; a long-weekend card is an
+   outline, so it is never a third fill. */
 .lc-year { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-.lc-year.open { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.lc-year.all { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .lc-d.ym { gap: 2px; padding: 6px 0 8px; min-height: 56px; }
 .lc-d.ym .dn { height: 24px; }
 .lc-year.open .lc-d.ym, [data-size="expanded"] .lc-year.all .lc-d.ym { min-height: 88px; }
