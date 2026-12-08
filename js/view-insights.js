@@ -23,6 +23,7 @@ import { registerLevel, openLevel, replaceTop, topLevel, sheetOpen } from "./she
 import { ms, offlineCardHtml } from "./chrome-icons.js";
 import { ticketsOf, ticketButton } from "./tickets.js";
 import { categoryGroup } from "./cal-model.js";
+import { CATEGORIES } from "./icons.js";
 import { kaveKey } from "../m3/kave-m3.js";
 import { readPrefs } from "./prefs.js";
 import { TILES, yearCounts, history, yearlyCharts, comingUp, nextHero, ticketWall, wallTakenOff, wallTap, didYouKnow } from "./insights-data.js";
@@ -341,7 +342,15 @@ function wallBody() {
 
 /* ---------------- sheet: the clean-up cards (spec 5) ---------------- */
 
-const optLabel = (line, v) => (v === "both" ? (line === "paid" ? "Half each" : "Both") : v === "isa" ? "Isa" : v === "hugo" ? "Hugo" : v);
+/* A custom emoji card asks to add its icon to the category (08/12/2026): "Add to Eating out", not
+   a bare "add". The category's label comes from the catalogue; an unknown type shows its own name. */
+const optLabel = (line, v, card) => {
+  if (line === "emoji") {
+    const cat = CATEGORIES.find((c) => c.type === (card && card.type));
+    return v === "add" ? `Add to ${cat ? cat.label : card.type}` : v === "later" ? "Not now" : "Never";
+  }
+  return v === "both" ? (line === "paid" ? "Half each" : "Both") : v === "isa" ? "Isa" : v === "hugo" ? "Hugo" : v;
+};
 const draftOf = (card) => drafts[card] || (drafts[card] = { lines: {}, text: "" });
 const hasDraft = (card) => { const d = drafts[card]; return !!d && (Object.keys(d.lines).length > 0 || !!d.text.trim()); };
 
@@ -350,11 +359,11 @@ function cardHtml(c) {
   const d = draftOf(c.id);
   const lines = (c.lines || []).map((l) => {
     const a = given.get(`${c.id}-${l.key}`);
-    if (a) return `<div class="cu-line"><p class="m3-body-l cu-q">${esc(l.question)}</p><p class="m3-body-m m3-variant cu-applying">${ms("autorenew")}Applying: ${esc(optLabel(l.key, a.value))}</p></div>`;
+    if (a) return `<div class="cu-line"><p class="m3-body-l cu-q">${esc(l.question)}</p><p class="m3-body-m m3-variant cu-applying">${ms("autorenew")}Applying: ${esc(optLabel(l.key, a.value, c))}</p></div>`;
     return `<div class="cu-line"><p class="m3-body-l cu-q">${esc(l.question)}</p><div class="m3-chips">${(Array.isArray(l.options) ? l.options : []).map((v) => {
       const on = d.lines[l.key] === v;
       return `<button type="button" class="m3-chip${on ? " m3-chip--leading is-selected" : ""}" data-ia="pick" data-card="${esc(c.id)}" data-line="${esc(l.key)}" data-v="${esc(v)}" aria-pressed="${on}">`
-        + `${on ? ms("check") : ""}${esc(optLabel(l.key, v))}</button>`;
+        + `${on ? ms("check") : ""}${esc(optLabel(l.key, v, c))}</button>`;
     }).join("")}</div></div>`;
   }).join("");
   return `<section class="m3-card m3-card--filled cu-card" data-card="${esc(c.id)}"><h3 class="m3-title-m cu-name">${esc(c.summary || "Event")}</h3>${lines}`
