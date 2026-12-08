@@ -11,7 +11,7 @@
    so the teardown has to live here to be able to break out of a stale shell.
 */
 
-const VERSION = "v2.20";
+const VERSION = "v2.21";
 const CACHE = `kave-compass-${VERSION}`;
 
 /* The phone's ticket files (CACHE_NAME in js/tickets.js). Not versioned: a
@@ -96,6 +96,9 @@ const SHELL = [
 
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
+/* how long an open waits for the network before the stored shell opens */
+const NAV_MS = 3000;
+
 self.addEventListener("message", (e) => {
   const d = e.data || {};
   if (d.type === "version" && e.ports && e.ports[0]) {
@@ -150,18 +153,28 @@ self.addEventListener("fetch", (e) => {
   // navigation: network first so a new shell always wins, cache as the
   // offline fallback. Cache-only here strands the browser on an old
   // index.html that no amount of reloading can replace.
+  //
+  // With a time limit (08/12/2026): on a plane's Wi-Fi the phone is "online"
+  // but nothing answers, and a network-first open with no limit sat on a
+  // blank screen. Past NAV_MS the stored shell opens; the network answer, if
+  // it ever comes, still refreshes the cache for the next open.
   if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put("index.html", copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req).then((c) => c || caches.match("index.html")))
-    );
+    const cached = () => caches.match(req).then((c) => c || caches.match("index.html"));
+    const net = fetch(req).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put("index.html", copy));
+      }
+      return res;
+    });
+    e.waitUntil(net.catch(() => {}));
+    e.respondWith(new Promise((resolve) => {
+      let done = false;
+      const fallback = () => cached().then((c) => { if (c && !done) { done = true; resolve(c); } return c; });
+      const timer = setTimeout(fallback, NAV_MS);
+      net.then((res) => { if (!done) { done = true; clearTimeout(timer); resolve(res); } })
+        .catch(() => { clearTimeout(timer); fallback().then((c) => { if (!c && !done) { done = true; resolve(Response.error()); } }); });
+    }));
     return;
   }
 

@@ -13,9 +13,40 @@ export const brrrPattern = (total = 1500, on = 14, off = 10) => {
   return p;
 };
 
-const vib = (nav, p) => { try { return !!(nav && typeof nav.vibrate === "function" && nav.vibrate(p)); } catch (e) { return false; } };
+let last = null; // the last buzz asked for: { ok, at }, for Settings > Advanced
+const vib = (nav, p) => {
+  let ok = false;
+  try { ok = !!(nav && typeof nav.vibrate === "function" && nav.vibrate(p)); } catch (e) { ok = false; }
+  if (p !== 0 && nav && typeof nav.vibrate === "function") last = { ok, at: Date.now() };
+  return ok;
+};
+export const lastVibe = () => last;
+
+/* Why there may be no buzz. Chrome refuses vibrate() until the page has had a
+   tap (a scroll or a swipe is not one), so a session that only ever scrolled
+   is silent: "waiting". "blocked": the last ask came back false after a tap. */
+export const hapticsState = (nav, lastAsk) => {
+  if (!nav || typeof nav.vibrate !== "function") return "none";
+  if (nav.userActivation && !nav.userActivation.hasBeenActive) return "waiting";
+  if (lastAsk && !lastAsk.ok) return "blocked";
+  return "allowed";
+};
 const real = () => (typeof navigator === "undefined" ? null : navigator);
 
 export const tick = (nav = real()) => vib(nav, TICK_MS);
 export const brrr = (nav = real()) => vib(nav, brrrPattern());
 export const calm = (nav = real()) => vib(nav, 0);
+
+/* Today (Isa, 08/12/2026): tapping Today buzzes for as long as the agenda
+   glides there, then gives one firmer tick when today lands on the line. The
+   buzz's last gap is stretched so the landing reads as its own beat. Already
+   on today, or with reduced motion (no glide), it is a single tick. */
+export const LAND_MS = 24;
+export const todayPattern = (ms) => {
+  if (!(ms > 0)) return TICK_MS;
+  const p = brrrPattern(ms);
+  p[p.length - 1] = 40;
+  p.push(LAND_MS);
+  return p;
+};
+export const toToday = (ms, nav = real()) => vib(nav, todayPattern(ms));

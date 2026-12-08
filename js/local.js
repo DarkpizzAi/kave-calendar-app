@@ -56,3 +56,21 @@ export function createLocal(storage) {
     },
   };
 }
+
+/* Settings > Advanced > On this phone (08/12/2026, after a flight with no
+   events): what Compass can show with no signal, and whether it can buzz.
+   Pure; render.js gathers the snapshot. */
+const HAPTIC_LINE = {
+  allowed: ["ok", "Vibration on"],
+  waiting: ["warn", "Vibration starts after the first tap"],
+  blocked: ["warn", "Vibration blocked by the phone"],
+  none: ["muted", "No vibration on this phone's browser"],
+};
+export function phoneLines({ years, offline, haptics }) {
+  const out = years.length
+    ? years.map(({ y, n }) => ["ok", `${y}: ${n} event${n === 1 ? "" : "s"} stored`])
+    : [["error", "Nothing stored yet: open Compass once with signal"]];
+  out.push(offline ? ["ok", "Opens with no signal"] : ["warn", "Not ready to open with no signal yet"]);
+  out.push(HAPTIC_LINE[haptics] || HAPTIC_LINE.none);
+  return out;
+}

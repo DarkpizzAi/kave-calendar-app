@@ -14,6 +14,9 @@
 */
 "use strict";
 
+/* how long one request may take before it counts as offline */
+export const REQUEST_MS = 15000;
+
 /* Exported: both apps are ES-module apps. */
 export const github = {
   config: {
@@ -71,6 +74,13 @@ export const github = {
     if (etag) headers["If-None-Match"] = etag;
     if (body) headers["Content-Type"] = "application/json";
 
+    /* A time limit (08/12/2026). On a plane's or a café's Wi-Fi the phone is
+       "online" but nothing comes back, and a fetch with no limit just hangs:
+       the sync never ends and never says offline. Past REQUEST_MS it counts
+       as offline. A write cut off this way may still have landed; the next
+       flush reads the file again first, so it is merged, not doubled. */
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), REQUEST_MS) : 0;
     let res;
     try {
       res = await fetch(url, {
@@ -78,9 +88,12 @@ export const github = {
         headers,
         body: body ? JSON.stringify(body) : undefined,
         cache: "no-store",
+        signal: ctl ? ctl.signal : undefined,
       });
     } catch (e) {
       throw ghError("offline", { cause: e });
+    } finally {
+      clearTimeout(timer);
     }
 
     if (res.status === 304 || res.ok) return res;

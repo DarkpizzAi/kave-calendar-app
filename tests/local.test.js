@@ -41,3 +41,26 @@ test("corrupt storage starts empty instead of throwing", () => {
   s.setItem("compass.queue", "{not json");
   eq(createLocal(s).pendingYears(), []);
 });
+
+/* Settings > Advanced > On this phone (08/12/2026): what opens with no signal */
+import { phoneLines } from "../js/local.js";
+import { hapticsState } from "../js/haptics.js";
+test("on this phone: years stored, offline open, vibration", () => {
+  eq(phoneLines({ years: [{ y: "2026", n: 312 }, { y: "2027", n: 1 }], offline: true, haptics: "allowed" }), [
+    ["ok", "2026: 312 events stored"], ["ok", "2027: 1 event stored"],
+    ["ok", "Opens with no signal"], ["ok", "Vibration on"],
+  ]);
+  eq(phoneLines({ years: [], offline: false, haptics: "waiting" }), [
+    ["error", "Nothing stored yet: open Compass once with signal"],
+    ["warn", "Not ready to open with no signal yet"], ["warn", "Vibration starts after the first tap"],
+  ]);
+  eq(phoneLines({ years: [], offline: true, haptics: "none" })[2], ["muted", "No vibration on this phone's browser"]);
+  eq(phoneLines({ years: [], offline: true, haptics: "blocked" })[2], ["warn", "Vibration blocked by the phone"]);
+});
+test("haptics state: none, waiting for a tap, blocked, allowed", () => {
+  eq(hapticsState({}, null), "none");
+  eq(hapticsState({ vibrate() {}, userActivation: { hasBeenActive: false } }, null), "waiting");
+  eq(hapticsState({ vibrate() {}, userActivation: { hasBeenActive: true } }, { ok: false }), "blocked");
+  eq(hapticsState({ vibrate() {}, userActivation: { hasBeenActive: true } }, { ok: true }), "allowed");
+  eq(hapticsState({ vibrate() {} }, null), "allowed");
+});

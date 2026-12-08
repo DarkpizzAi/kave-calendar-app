@@ -394,7 +394,7 @@ test("review focus 2: no time reads All day, a week-long stay reads on each day,
 });
 
 import { wheelNotch, wheelTarget } from "../js/cal-model.js";
-import { tick, brrr, calm, brrrPattern, TICK_MS } from "../js/haptics.js";
+import { tick, brrr, calm, brrrPattern, TICK_MS, todayPattern, toToday, LAND_MS } from "../js/haptics.js";
 import { CATEGORIES as ICON_CATEGORIES, onlyIcon, categoryOf } from "../js/icons.js";
 
 test("wheel: a classic notch is one step, whatever the lines setting; a trackpad is none", () => {
@@ -424,6 +424,14 @@ test("haptics: a tick, a long buzz, a stop; nothing where vibrate is missing", (
   eq(tick({}), false); eq(brrr(null), false); eq(calm({}), false);
   eq(tick({ vibrate() { throw new Error("blocked"); } }), false, "a throwing vibrate is swallowed");
   eq(brrrPattern(100, 14, 10), [14, 10, 14, 10, 14, 10, 14, 10, 14, 10]);
+});
+test("haptics, Today (Isa 08/12/2026): a buzz for the glide, then one firmer tick on landing", () => {
+  eq(todayPattern(100), [14, 10, 14, 10, 14, 10, 14, 10, 14, 40, LAND_MS], "the buzz, a short pause, the landing");
+  eq(todayPattern(0), TICK_MS, "already there or no motion: a single tick");
+  const got = []; const nav = { vibrate: (p) => { got.push(p); return true; } };
+  ok(toToday(300, nav)); eq(got[0], todayPattern(300));
+  ok(toToday(0, nav)); eq(got[1], TICK_MS);
+  eq(toToday(300, {}), false, "nothing where vibrate is missing");
 });
 test("categories 23/11/2026: At ours, At a friend's, Hangout", () => {
   eq(categoryOf("at-ours").label, "At ours");

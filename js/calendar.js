@@ -21,7 +21,7 @@ import { store } from "./store.js";
 import { indexByDay, eventsOn, pickDayIcon, iconsOf, todaysCount as cmTodaysCount, hasOpenTodos,
   agendaDays, stripWeek, monthCells, pinPick, clampDay, clampMonth, addMonths,
   categoryGroup, stripGesture, rowMeta, wheelNotch, wheelTarget } from "./cal-model.js";
-import { tick, brrr, calm } from "./haptics.js";
+import { tick, brrr, calm, toToday } from "./haptics.js";
 import { openLevel } from "./sheet.js";
 import { ms, offlineCardHtml } from "./chrome-icons.js";
 import { iconFor, activitiesOf } from "./icons.js";
@@ -342,9 +342,11 @@ function rowTop(row) {
    it nor stays hidden after it. `smooth` glides (unless the phone asks for
    reduced motion). */
 let settleTimer = 0;
+/* returns the glide's length in ms: 0 for a jump or a day already in place,
+   -1 when the day has no row */
 function goTo(d, smooth) {
   const mn = view(), row = mn && mn.querySelector(`[data-row="${d}"]`);
-  if (!row) return;
+  if (!row) return -1;
   const glide = smooth && motionFactor() > 0;
   /* a strip still moving to its new height has pushed the row by the
      difference; take it back off */
@@ -353,6 +355,8 @@ function goTo(d, smooth) {
   /* landed, the row's top is on the pin line, GAP under the strip */
   const top = Math.max(0, rowTop(row) - moving - edgeY(true) - GAP);
   const ms = glide ? Math.min(600, 250 + Math.abs(top - mn.scrollTop) / 20) : 0;
+  /* under a day's height to go (already there) counts as no glide for the haptic */
+  const far = Math.abs(top - mn.scrollTop) >= 24;
   /* marked after the measuring: a big layout can take longer than the mark */
   markJump(ms + 400);
   /* snapping off first: the bar coming back moves the snap line, and a
@@ -364,6 +368,7 @@ function goTo(d, smooth) {
      moved meanwhile (the top bar's slide, a late font) */
   clearTimeout(settleTimer);
   settleTimer = setTimeout(pinMoved, ms + 450);
+  return far ? ms : 0;
 }
 
 /* The agenda glides to a day: emphasized easing, 250 to 600ms by distance. Our
@@ -509,7 +514,7 @@ function sameStrip(d) {
    once and it goes brrrr through weeks"): with a snap point on every day the
    browser's snapped fling stopped after a few days. */
 const FAST = 1.5, REST_MS = 140, WHEEL_BURST_MS = 80;
-const M = { y: 0, t: 0, v: 0, fast: false, wheelAt: 0, rest: 0, touching: false };
+const M = { y: 0, t: 0, v: 0, fast: false, buzz: false, wheelAt: 0, rest: 0, touching: false };
 const moving = () => performance.now() - M.t < REST_MS;
 function track(mn) {
   const now = performance.now(), dt = now - M.t, dy = Math.abs(mn.scrollTop - M.y);
@@ -518,10 +523,11 @@ function track(mn) {
   M.v = M.v * 0.6 + v * 0.4;
   M.y = mn.scrollTop; M.t = now;
   if (M.v > FAST) {
-    if (!M.fast && !isJumping() && !mn.classList.contains("gliding")) brrr();
+    if (!M.fast && !isJumping() && !mn.classList.contains("gliding")) { brrr(); M.buzz = true; }
     M.fast = true;
     if (ctx.isCalendar() && !mn.classList.contains("gliding") && !mn.classList.contains("fast")) mn.classList.add("fast");
-  } else if (M.fast && M.v < FAST / 2) { M.fast = false; calm(); if (!isJumping()) followBox(); }
+  /* only stop a buzz this fling started: Today's own buzz must run to its landing tick */
+  } else if (M.fast && M.v < FAST / 2) { M.fast = false; if (M.buzz) { M.buzz = false; calm(); } if (!isJumping()) followBox(); }
   clearTimeout(M.rest);
   M.rest = setTimeout(rest, REST_MS);
 }
@@ -551,7 +557,7 @@ function onWheel() {
 }
 function rest() {
   M.v = 0;
-  if (M.fast) calm();
+  if (M.buzz) { M.buzz = false; calm(); }
   M.fast = false;
   const mn = view();
   if (!mn) return;
@@ -647,7 +653,9 @@ export function backToToday() {
   S.sel = clampDay(todayKey(), frame.range.min, frame.range.max);
   S.month = S.sel.slice(0, 7);
   moveStripSel(prev);
-  goTo(S.sel, true);
+  /* the haptic follows the glide: a buzz while it moves, a tick on landing */
+  const ms = goTo(S.sel, true);
+  if (ms >= 0) toToday(ms);
 }
 
 /* The sheet never opens over the menu drawer or a page: while one is up (or a

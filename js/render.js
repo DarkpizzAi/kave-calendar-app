@@ -36,6 +36,8 @@ import { checkForUpdate, ensureVersionAsked, updateStatusLines, updateBusy, upda
 import { gateStep, gateHtml, bindGate } from "./gate.js";
 import { insightsHtml, bindInsights, newVisit } from "./view-insights.js";
 import { roadmapHtml } from "./view-roadmap.js";
+import { createLocal, phoneLines } from "./local.js";
+import { hapticsState, lastVibe } from "./haptics.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,9 +75,22 @@ function ghostOf(main) {
   return g;
 }
 
-export function setView(name) {
+/* The Calendar is home (Isa, 08/12/2026, as Ladle's List). Leaving it pushes
+   one history entry, so the phone's Back from Insights comes back here instead
+   of closing the app. Exactly one entry: tapping Calendar walks it back, so
+   the next Back from the Calendar closes the app as it should. */
+let tabHist = false;          // the entry leaving the Calendar pushed
+let tabBackRequested = false; // history.back() sent for it, popstate not landed yet
+
+export function setView(name, fromPop = false) {
   if (!VIEWS[name]) return;
   if (name === current && name === "calendar") { backToToday(); return; }
+  if (name !== "calendar" && current === "calendar" && !tabHist) {
+    try { history.pushState({ compassTab: name }, ""); tabHist = true; } catch { tabHist = false; }
+  } else if (name === "calendar" && tabHist && !fromPop) {
+    tabHist = false; tabBackRequested = true;
+    try { history.back(); } catch { tabBackRequested = false; }
+  }
   const main = $("view");
   const ghost = name !== current ? ghostOf(main) : null;
   current = name;
@@ -158,6 +173,18 @@ function displayLines() {
   ];
 }
 
+/* Settings > Advanced > On this phone: the stored years, whether a service
+   worker controls the page (so it opens with no signal), and the buzz. */
+function phoneNowLines() {
+  const local = createLocal(localStorage);
+  const years = local.cachedYears().map((y) => {
+    const ev = (local.getYear(y) || {}).events;
+    return { y, n: Array.isArray(ev) ? ev.length : 0 };
+  });
+  const offline = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+  return phoneLines({ years, offline, haptics: hapticsState(navigator, lastVibe()) });
+}
+
 function settingsHtml() {
   const s = store.state.settings;
   const prefs = readPrefs(s);
@@ -219,6 +246,7 @@ function settingsHtml() {
         `<button type="button" id="clearToken" class="m3-btn m3-btn--text"${s.token ? "" : " disabled"}>Clear</button>`)}
       ${row("system_update", "Updates", `<div class="sync-status m3-body-m m3-variant">${lines(updateStatusLines())}</div>`,
         `<button type="button" id="updateBtn" class="m3-btn m3-btn--text"${updateBusy() ? " disabled" : ""}>${esc(updateButtonText())}</button>`)}
+      ${row("smartphone", "On this phone", `<div class="sync-status m3-body-m m3-variant">${lines(phoneNowLines())}</div>`)}
       ${row("monitor_heart", "Display", `<div class="sync-status m3-body-m m3-variant">${lines(displayLines())}</div>`)}
     </div>
   </div>`;
@@ -521,6 +549,9 @@ export function onShellPop() {
   const t = topPage();
   if (t) { t.hist = false; popPageNow(); return true; }
   if (drawerOpen) { drawerHist = false; hideDrawer(); return true; }
+  /* Calendar tapped: the view already switched, this is its entry going */
+  if (tabBackRequested) { tabBackRequested = false; return true; }
+  if (tabHist && current !== "calendar") { tabHist = false; setView("calendar", true); return true; }
   return false;
 }
 /* the gate arrived (the token was cleared): no layer stays open over it */
