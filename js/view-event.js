@@ -12,7 +12,7 @@ import { escapeHtml as esc, safeUrl, appHref, copyText } from "./util.js";
 import { todayKey } from "./dates.js";
 import { newEvent, STATUS_LABEL, statusOf, withYear } from "./model.js";
 import { CATEGORIES as MONEY, formatCents, visibleCosts, toCents } from "./money.js";
-import { CATEGORIES, GROUPS, iconFor, categoryOf, onlyIcon, activitiesOf, showsInYear } from "./icons.js";
+import { CATEGORIES, GROUPS, iconFor, categoryOf, onlyIcon, activitiesOf, showsInYear, isOneEmoji } from "./icons.js";
 import { readForm, costDefaults, canChangeCost, addTask, addCost, addLinkTo, whenParts, mapsUrl, isMapsUrl, toDraft, costPayerText, mergeDraftCosts,
   spanAfterStartChange, spanAfterEndChange, copyToDay, replaceCost, replaceTask, replaceLink, findLinkIndex, statusChoice, draftKey, isDirty, ownerChoices, defaultOwner } from "./event-form.js";
 import { defaultCity, shownStatus, categoryGroup, iconsOf } from "./cal-model.js";
@@ -228,6 +228,7 @@ function activityBlock(d) {
     const g = categoryGroup(picker);
     pick = `<div class="m3-stack picker"><p class="m3-label-l m3-variant">${esc(categoryOf(picker).label)}: pick its emoji</p><div class="emogrid">${categoryOf(picker).icons.map((ic, i) =>
       `<button type="button" class="emobtn m3-emoji" style="${kaveKey(g)}" data-act="pickicon" data-i="${i}" aria-label="${esc(ic.icon)}">${esc(iconFor({ type: picker, icon: ic.icon }, d, me()))}</button>`).join("")}</div>`
+      + `<button type="button" class="m3-btn m3-btn--text picker-x" data-act="otheremoji">Other emoji…</button>`
       + `<button type="button" class="m3-btn m3-btn--text picker-x" data-act="pickback">${ms("arrow_back")}Back to categories</button></div>`;
   }
   return (rows.length ? grouped(rows) : "") + pick;
@@ -349,6 +350,19 @@ function costDialog(target, onSubmit, existing = null) {
       { type: "chips", key: "cstate", label: "The amount is", options: [["estimate", "Estimate"], ["recorded", "Recorded"]] },
     ],
     submit: (s) => onSubmit({ name: s.name, amountText: s.amount, currency: s.currency, payer: s.payer, scope: s.scope, state: s.cstate, category: s.category }),
+  });
+}
+
+/* "Other emoji…" under a category's icons: any one emoji for this event. A plain
+   text field, so the phone's emoji keyboard opens; the Use button stays asleep
+   until the value is exactly one emoji (isOneEmoji). */
+function otherEmojiDialog(onSubmit) {
+  const state = { icon: "" };
+  smallDialog({
+    title: "Other emoji", okLabel: "Use", state,
+    isValid: (s) => isOneEmoji(s.icon.trim()),
+    fields: [{ type: "text", key: "icon", label: "Emoji", placeholder: "Type or paste one emoji" }],
+    submit: (s) => onSubmit(s.icon.trim()),
   });
 }
 
@@ -596,7 +610,7 @@ function onFormAction(b, l) {
   if (a === "cleartime") { d[b.dataset.w === "start" ? "startTime" : "endTime"] = ""; return; }
   if (a === "deleteform") { confirmDelete(l.id); return; }
   if (pick) { d[pick] = b.dataset.v; if (pick === "status") d.statusTouched = true; return; }
-  if (a === "addact" || a === "pickcat" || a === "pickicon" || a === "rmact") catManual = true;
+  if (a === "addact" || a === "pickcat" || a === "pickicon" || a === "otheremoji" || a === "rmact") catManual = true;
   if (a === "addact") picker = "cat";
   else if (a === "pickclose") picker = null;
   else if (a === "pickback") picker = "cat";
@@ -604,6 +618,13 @@ function onFormAction(b, l) {
     const only = onlyIcon(b.dataset.c);
     if (only) { d.category = { type: b.dataset.c, icon: only }; picker = null; } else picker = b.dataset.c;
   } else if (a === "pickicon") { d.category = { type: picker, icon: categoryOf(picker).icons[Number(b.dataset.i)].icon }; picker = null; }
+  else if (a === "otheremoji") {
+    const type = picker;
+    otherEmojiDialog((icon) => {
+      if (draft !== d || !isOneEmoji(icon)) return;
+      d.category = { type, icon }; picker = null; redraw();
+    });
+  }
   else if (a === "rmact") d.category = null;
   else if (a === "rmtodo") d.checklist.splice(Number(b.dataset.i), 1);
   else if (a === "rmlink") d.links.splice(Number(b.dataset.i), 1);
