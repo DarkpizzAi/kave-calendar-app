@@ -24,7 +24,7 @@ import { indexByDay, eventsOn, pickDayIcon, iconsOf, todaysCount as cmTodaysCoun
   stripEmoji, monthEmojis, yearMonths, stripHalf, yearItems, tripIsTheirs, shortDate,
   DAY_PRIORITY } from "./cal-model.js";
 import { membersOf, tripCounts, tripTodos, tripEmoji, tripLength, countdown } from "./trip-model.js";
-import { answerSuggestion } from "./trip-actions.js";
+import { answerSuggestion, suggestionActsHtml } from "./trip-actions.js";
 import { longWeekends, freeLongWeekends, longWeekendTitle } from "./long-weekends.js";
 import { scaleOf } from "./scale.js";
 import { tick, brrr, calm, toToday } from "./haptics.js";
@@ -371,8 +371,7 @@ function suggestionCard(t) {
     + `<span class="trip-head"><span class="trip-flag m3-emoji" aria-hidden="true">${esc(tripEmoji(t, evs, frame.me))}</span>`
     + `<span class="evc-t"><span class="evc-name m3-title-m">${esc(t.name)}</span><span class="m3-body-s">${esc(sub)}</span></span></span>`
     + tripLines(evs)
-    + `<div class="sug-acts"><button type="button" class="m3-btn m3-btn--text m3-btn--small" data-act="trip-no" data-id="${esc(t.id)}">Not a trip</button>`
-    + `<button type="button" class="m3-btn m3-btn--filled m3-btn--small" data-act="trip-yes" data-id="${esc(t.id)}">Make it a trip</button></div></div>`;
+    + suggestionActsHtml(t.id) + "</div>";
 }
 
 const itemHtml = (x) => (x.kind === "trip" ? tripCard(x.trip, x.trip.id === openTrip)

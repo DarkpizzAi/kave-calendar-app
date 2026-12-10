@@ -9,19 +9,35 @@ import { acceptWrites, declineTrip, tripOf, isLive, newTrip, validateTrip, claim
 import { touch } from "./model.js";
 import { countryOf } from "./places.js";
 import { daysOf } from "./dates.js";
+import { escapeHtml as esc } from "./util.js";
 
 const byId = (list, id) => (list || []).find((x) => x && x.id === id) || null;
 
 /* [prev, next] pairs for data.saveAll from a write helper's result
-   ({trip, gone?, events}): prev is the record as it is stored now, null for
-   a new one. */
+   ({trip, gone?, events} or {trips: [...], events}): prev is the record as it
+   is stored now, null for a new one. */
 export function pairsFor(writes, data) {
   const trips = data.trips(), events = data.events();
-  const out = [writes.trip, writes.gone].filter(Boolean);
+  const out = writes.trips || [writes.trip, writes.gone].filter(Boolean);
   return {
     trips: out.map((t) => [byId(trips, t.id), t]),
     events: (writes.events || []).map((e) => [byId(events, e.id), e]),
   };
+}
+
+/* The writes of a yes: the trip and its proposed events, leaving alone an
+   event already in another accepted trip (or in `taken`, ids claimed by an
+   earlier trip of the same batch). */
+function yesWrites(data, trip, { me, now }, taken) {
+  const trips = data.trips(), events = data.events();
+  const current = byId(trips, trip.id) || trip;
+  const w = acceptWrites(current, events, me, now);
+  w.events = w.events.filter((e) => {
+    const other = tripOf(byId(events, e.id), trips);
+    return (!other || other.id === current.id) && !(taken && taken.has(e.id));
+  });
+  if (taken) for (const e of w.events) taken.add(e.id);
+  return w;
 }
 
 /* Make it a trip (yes) or Not a trip (no). Yes tags the proposed events with
@@ -29,17 +45,25 @@ export function pairsFor(writes, data) {
    another accepted trip. No stores the trip as declined; its events are
    untouched. Returns what data.saveAll or data.saveTrip returns. */
 export function answerSuggestion(data, trip, yes, { me, now }) {
-  const trips = data.trips();
-  const current = byId(trips, trip.id) || trip;
-  if (!yes) return data.saveTrip(byId(trips, trip.id), declineTrip(current, me, now));
-  const events = data.events();
-  const w = acceptWrites(current, events, me, now);
-  w.events = w.events.filter((e) => {
-    const other = tripOf(byId(events, e.id), trips);
-    return !other || other.id === current.id;
-  });
-  return data.saveAll(pairsFor(w, data));
+  if (!yes) {
+    const current = byId(data.trips(), trip.id) || trip;
+    return data.saveTrip(byId(data.trips(), trip.id), declineTrip(current, me, now));
+  }
+  return data.saveAll(pairsFor(yesWrites(data, trip, { me, now }), data));
 }
+
+/* Accept all (Insights, Past trips): every given suggestion made a trip in
+   one saveAll. An event two of them propose goes to the first. */
+export function answerAllSuggestions(data, list, { me, now }) {
+  const taken = new Set();
+  const ws = list.map((t) => yesWrites(data, t, { me, now }, taken));
+  return data.saveAll(pairsFor({ trips: ws.map((w) => w.trip), events: ws.flatMap((w) => w.events) }, data));
+}
+
+/* The two answer buttons, the same markup in Year and in Insights. */
+export const suggestionActsHtml = (id) => '<div class="sug-acts">'
+  + `<button type="button" class="m3-btn m3-btn--text m3-btn--small" data-act="trip-no" data-id="${esc(id)}">Not a trip</button>`
+  + `<button type="button" class="m3-btn m3-btn--filled m3-btn--small" data-act="trip-yes" data-id="${esc(id)}">Make it a trip</button></div>`;
 
 /* ---------- the trip page's writes (Task 4) ----------
    Each takes the data instance and the records as the page last drew them,

@@ -19,7 +19,9 @@ import { escapeHtml as esc, safeUrl } from "./util.js";
 import { todayKey, dayOfWeek } from "./dates.js";
 import { store } from "./store.js";
 import { github } from "../github.js";
-import { registerLevel, openLevel, replaceTop, topLevel, sheetOpen } from "./sheet.js";
+import { registerLevel, openLevel, replaceTop, topLevel, sheetOpen, snack } from "./sheet.js";
+import { tripCounts, tripEmoji } from "./trip-model.js";
+import { answerSuggestion, answerAllSuggestions, suggestionActsHtml } from "./trip-actions.js";
 import { ms, offlineCardHtml } from "./chrome-icons.js";
 import { ticketsOf, ticketButton } from "./tickets.js";
 import { categoryGroup } from "./cal-model.js";
@@ -202,13 +204,78 @@ function cleanupHtml() {
     + `<button type="button" class="m3-btn m3-btn--tonal ins-wide" data-ins="cleanup">${ms("auto_fix_high")}Clean up</button></section>`;
 }
 
+/* ---------------- To confirm: the sweep's suggested trips ----------------
+   The same suggestions Year shows at their month, answered here too through
+   the one shared path (trip-actions.js): answered in either place, gone from
+   both. Backfill ones (past trips found in old data) are one card with Accept
+   all and an expand to answer each. */
+let pastOpen = false;
+const isDayKey = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d));
+function tripSpan(t) {
+  if (!isDayKey(t.start)) return String(t.start || "");
+  const yr = (d) => (d.slice(0, 4) === todayKey().slice(0, 4) ? "" : ` ${d.slice(0, 4)}`);
+  if (!isDayKey(t.end) || t.end <= t.start) return `${fmt(t.start)}${yr(t.start)}`;
+  if (t.start.slice(0, 7) === t.end.slice(0, 7)) return `${Number(t.start.slice(8))} - ${fmt(t.end)}${yr(t.end)}`;
+  return `${fmt(t.start)}${t.start.slice(0, 4) === t.end.slice(0, 4) ? "" : yr(t.start)} - ${fmt(t.end)}${yr(t.end)}`;
+}
+const countText = (members) => {
+  const c = tripCounts(members), n = (k, one, many) => (k ? `${k} ${k === 1 ? one : many}` : "");
+  return [n(c.transport, "journey", "journeys"), n(c.stay, "stay", "stays"), n(c.things, "thing to do", "things to do")].filter(Boolean).join(" · ");
+};
+function proposedOf(t, events) {
+  const want = new Set(t.proposed || []);
+  return (events || []).filter((e) => e && !e.deleted && want.has(e.id))
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.id < b.id ? -1 : 1));
+}
+function suggestionBody(t, events, viewer) {
+  const evs = proposedOf(t, events);
+  const sub = [tripSpan(t), countText(evs)].filter(Boolean).join(" · ");
+  return `<span class="trip-head"><span class="trip-flag m3-emoji" aria-hidden="true">${esc(tripEmoji(t, evs, viewer))}</span>`
+    + `<span class="evc-t"><span class="evc-name m3-title-m">${esc(t.name)}</span><span class="m3-body-s">${esc(sub)}</span></span></span>`;
+}
+export function toConfirmHtml(trips, events, viewer, opts = {}) {
+  const open = opts.pastOpen === undefined ? pastOpen : opts.pastOpen;
+  const waiting = (trips || []).filter((t) => t && !t.deleted && t.state === "suggested")
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.id < b.id ? -1 : 1));
+  if (!waiting.length) return "";
+  const now = waiting.filter((t) => !(t.source && t.source.backfill)), past = waiting.filter((t) => t.source && t.source.backfill);
+  const kicker = `<span class="sug-k m3-label-m">${ms("auto_awesome")}Suggested trip</span>`;
+  const cards = now.map((t) => `<div class="trip sug" data-trip="${esc(t.id)}">${kicker}${suggestionBody(t, events, viewer)}${suggestionActsHtml(t.id)}</div>`).join("");
+  const rows = open ? '<div class="past-rows">' + past.map((t) => `<div class="past-row" data-trip="${esc(t.id)}">${suggestionBody(t, events, viewer)}${suggestionActsHtml(t.id)}</div>`).join("") + "</div>" : "";
+  const pastCard = past.length
+    ? `<div class="trip past" id="insPast"><span class="sug-k m3-label-m">${ms("history")}Past trips · ${past.length}</span>`
+      + '<div class="sug-acts">'
+      + `<button type="button" class="m3-btn m3-btn--text m3-btn--small" data-ins="past-toggle" aria-expanded="${open}" aria-controls="insPast">${open ? "Hide" : "Review each"}</button>`
+      + '<button type="button" class="m3-btn m3-btn--filled m3-btn--small" data-act="trip-yes-all">Accept all</button></div>'
+      + `${rows}</div>`
+    : "";
+  return '<section class="ins-confirm" aria-labelledby="insConfirm">'
+    + `<h2 class="m3-title-l ins-confirm__h" id="insConfirm">To confirm<span class="m3-body-m ins-confirm__n">${waiting.length}</span></h2>${cards}${pastCard}</section>`;
+}
+
+/* A trip answer from the tab: the same functions Year calls. */
+function answerTrip(act, id) {
+  const data = ctx.data, now = new Date(), opts = { me: me(), now };
+  try {
+    if (act === "trip-yes-all") {
+      const list = data.trips().filter((t) => t && !t.deleted && t.state === "suggested" && t.source && t.source.backfill);
+      if (list.length) { answerAllSuggestions(data, list, opts); snack(list.length === 1 ? "Made a trip" : `Made ${list.length} trips`); }
+      return;
+    }
+    const t = data.trips().find((x) => x.id === id);
+    if (!t) return;
+    answerSuggestion(data, t, act === "trip-yes", opts);
+    if (act === "trip-yes") snack("Made a trip");
+  } catch (err) { snack(String(err.message || err)); }
+}
+
 export function insightsHtml() {
   loadCleanup();
   loadOlder();
   const events = ctx.data.events(), today = todayKey(), who = me(), year = Number(today.slice(0, 4));
   const cu = comingUp(events, today);
   const fact = didYouKnow(events, year, seed);
-  return '<div class="ins">' + offlineCardHtml() + heroHtml(cu, fact)
+  return '<div class="ins">' + offlineCardHtml() + toConfirmHtml(ctx.data.trips(), events, who) + heroHtml(cu, fact)
     + '<div class="ins-panes">'
     + `<div class="ins-col ins-col--a">${numbersHtml(shownCounts(events, year), year)}</div>`
     + `<div class="ins-col ins-col--b">${wallHtml(ticketWall(events, today, who), wallTakenOff(events, today, who).length > 0)}</div>`
@@ -235,8 +302,11 @@ export function bindInsights(main) {
   const root = main.querySelector(".ins");
   if (!root) return;
   root.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-act]");
+    if (t && /^trip-(yes|no|yes-all)$/.test(t.dataset.act)) { answerTrip(t.dataset.act, t.dataset.id); return; }
     const b = e.target.closest("[data-ins]");
     if (!b) return;
+    if (b.dataset.ins === "past-toggle") { pastOpen = !pastOpen; ctx.render(); return; }
     const a = b.dataset.ins;
     openedBy = { a, key: b.dataset.key || "", id: b.dataset.id || "" };
     if (a === "cat") openLevel({ kind: "ins-hist", key: b.dataset.key });
