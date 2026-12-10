@@ -25,7 +25,8 @@ import { ms } from "./chrome-icons.js";
 const STATUS_CHOICES = [["idea", "Idea"], ["planned", "Planned"], ["booked", "Booked"], ["cancelled", "Cancelled"]];
 const SHORTDOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SHORTM = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const whoText = (who) => ((who || []).length > 1 ? "Isa and Hugo" : (who || [])[0] === "hugo" ? "Hugo" : "Isa");
+/* nobody chosen yet says nothing (no chip) */
+const whoText = (who) => { const w = who || []; return w.length > 1 ? "Isa and Hugo" : w[0] === "hugo" ? "Hugo" : w[0] === "isa" ? "Isa" : ""; };
 
 let data = null;
 const me = () => store.state.settings.me;
@@ -60,10 +61,12 @@ function memberRow(e, sub, viewer) {
     + `<button type="button" class="m3-icon-btn" data-act="mrow" data-id="${esc(e.id)}" aria-label="${esc(`More for ${e.title}`)}">${ms("more_vert")}</button></div>`;
 }
 
+/* the rows a day draws: a stay shows on its check in and check out days, not its middle nights */
+const drawnRows = (day) => day.rows.filter(({ e }) => stayRole(e, day.day) !== "mid");
+
 function dayBlock(day, viewer) {
   const rows = [];
-  for (const { e, role } of day.rows) {
-    if (stayRole(e, day.day) === "mid") continue; // a stay shows on its check in and check out days
+  for (const { e, role } of drawnRows(day)) {
     const sub = role ? role[0].toUpperCase() + role.slice(1) : day.day === e.start && e.startTime ? e.startTime : "";
     rows.push(memberRow(e, sub, viewer));
   }
@@ -91,10 +94,11 @@ export function tripPageHtml(trip, members, trips, today, viewer) {
     + `<h3 class="m3-headline-s trip-hero-t${trip.status === "cancelled" ? " cancelled" : ""}">${esc(name)}</h3>`
     + `<p class="m3-body-l">${esc(line)}</p>`
     + `<p class="ev-meta"><span class="m3-tag ev-status">${esc(STATUS_LABEL[trip.status] || "Planned")}</span>`
-    + `<span class="m3-tag ev-status">${esc(whoText(trip.who))}</span></p></section>`;
+    + (whoText(trip.who) ? `<span class="m3-tag ev-status">${esc(whoText(trip.who))}</span>` : "") + "</p></section>";
 
   const days = tripDays(trip, members, trips);
-  const shown = new Set(days.flatMap((d) => d.rows.map((r) => r.e.id)));
+  /* from the rows actually drawn: a stay with only middle nights inside the trip still shows, below */
+  const shown = new Set(days.flatMap((d) => drawnRows(d).map((r) => r.e.id)));
   const outside = members.filter((e) => !shown.has(e.id));
   const daysHtml = `<div class="tdays">${days.map((d) => dayBlock(d, viewer)).join("")}</div>`
     + (outside.length ? heading("Outside the trip dates") + grouped(outside.map((e) => memberRow(e, shortDate(e.start), viewer))) : "");
@@ -123,6 +127,9 @@ export function tripPageHtml(trip, members, trips, today, viewer) {
     + (tl.length ? heading("Tickets and links") + grouped(tl) : "")
     + grouped([addRow("Add to this trip", "addto")]);
 }
+
+/* Add to this trip > New event: the form prefilled with the trip's dates and city, in the trip */
+export const newEventDefaults = (t) => ({ start: t.start, end: t.end, city: ((t.stops || [])[0] || {}).city || "", trip: t.id });
 
 /* ---------- layers ---------- */
 function menu(anchor, label, items, onPick) {
@@ -168,11 +175,11 @@ export function newTripDialog(defaults = {}) {
   let made = null;
   smallDialog({
     title: "New trip", okLabel: "Add", state,
-    isValid: (s) => !!(s.name.trim() || s.city.trim()) && !!s.start && s.end >= s.start,
+    isValid: (s) => !!s.city.trim() && !!s.start && s.end >= s.start,
     onChange: (s) => { if (s.end < s.start) s.end = s.start; },
     fields: [
-      { type: "text", key: "name", label: "Name", placeholder: "London, Roland Garros..." },
       { type: "text", key: "city", label: "City", placeholder: "Where it is" },
+      { type: "text", key: "name", label: "Name (optional)", placeholder: "The city, or Roland Garros..." },
       { type: "date", key: "start", label: "From" },
       { type: "date", key: "end", label: "To" },
       { type: "chips", key: "status", label: "Status", options: STATUS_CHOICES },
@@ -193,7 +200,7 @@ function editDialog(t) {
   const state = { name: t.name, start: t.start, end: t.end, status: t.status, who: whoValue(t.who), stops: stopsText(t) };
   smallDialog({
     title: "Edit trip", okLabel: "Save", state,
-    isValid: (s) => !!s.name.trim() && s.end >= s.start,
+    isValid: (s) => !!s.name.trim() && s.end >= s.start && !!s.who,
     onChange: (s) => { if (s.end < s.start) s.end = s.start; },
     fields: [
       { type: "text", key: "name", label: "Name" },
@@ -263,8 +270,8 @@ function addToFlow(t) {
   const evs = addChoices(t, data.events(), data.trips());
   listDialog("Add to this trip", evs.map((e) => [e.id, iconsOf(e, me()).join(""), e.title, shortDate(e.start)]), ["new", "New event"], (k) => {
     if (k === "new") {
-      const today = todayKey();
-      newEventForm(today >= t.start && today <= t.end ? today : t.start, null, { city: ((t.stops || [])[0] || {}).city || "", trip: t.id });
+      const d = newEventDefaults(t);
+      newEventForm(d.start, d.end, d);
       return;
     }
     const e = findEvent(k);

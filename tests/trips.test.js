@@ -256,7 +256,7 @@ test("trip flows: remove a member, then add it back", withPlaces(() => {
 test("trip flows: New trip Cruise 2027-04-03..07 as an idea, one saveAll, claims the events in its dates", () => {
   const evs = [ev("c1", { city: "cruise", start: "2027-04-04" }), ev("c2", { city: "cruise", start: "2027-05-01" })];
   const data = fakeData([], evs);
-  const r = act("createTrip")(data, { name: "Cruise", city: "", start: "2027-04-03", end: "2027-04-07", status: "idea" }, { me, now });
+  const r = act("createTrip")(data, { name: "Cruise", city: "Cruise", start: "2027-04-03", end: "2027-04-07", status: "idea" }, { me, now });
   ok(r && r.trip, "returns the trip"); eq(data.calls.length, 1); eq(data.calls[0][0], "saveAll");
   const p = data.calls[0][1];
   eq(p.trips[0][0], null); const t = p.trips[0][1];
@@ -264,6 +264,12 @@ test("trip flows: New trip Cruise 2027-04-03..07 as an idea, one saveAll, claims
   eq(t.stops, [{ city: "cruise", country: "" }]);
   eq(p.events.map(([prev, n]) => [prev.id, n.trip]), [["c1", t.id]]);
   ok(typeof act("createTrip")(fakeData([], []), { name: "", city: "", start: "2027-04-03", end: "2027-04-07", status: "idea" }, { me, now }) === "string", "no name refused");
+  const rg = fakeData([], []);
+  ok(typeof act("createTrip")(rg, { name: "Roland Garros", city: "", start: "2027-05-30", end: "2027-05-31", status: "idea" }, { me, now }) === "string", "a name is not a city");
+  eq(rg.calls.length, 0);
+  act("createTrip")(rg, { name: "", city: " Paris ", start: "2027-05-30", end: "2027-05-31", status: "idea" }, { me, now });
+  const pt = rg.calls[0][1].trips[0][1];
+  eq([pt.name, pt.stops], ["Paris", [{ city: "paris", country: "" }]], "the name defaults to the city");
 });
 
 test("trip flows: merge lists adjacent live trips, merges in one saveAll; delete keeps events", withPlaces(() => {
@@ -289,3 +295,36 @@ test("trip flows: Add to a trip lists live trips covering the event; Add to this
   const inLondon = events.map((e) => (e.id === "a1" ? { ...e, trip: london.id } : e));
   eq(act("addChoices")(london, inLondon, [london, porto]).map((e) => e.id), ["s1", "f1", "a2"], "by day, untimed first");
 }));
+
+// ---- Task 4 review fixes ----
+test("trip page fix: Add to this trip > New event prefills the trip's dates and city, in the trip", () => {
+  const { london } = fixture();
+  eq(pg("newEventDefaults")(london), { start: "2026-12-11", end: "2026-12-14", city: "london", trip: london.id });
+  eq(pg("newEventDefaults")({ ...london, stops: [] }).city, "");
+});
+
+test("trip page fix: a stay spanning the whole trip (only middle nights inside) still shows", withPlaces(() => {
+  const { t, members, trips } = londonPage();
+  members.push(stay("big", { title: "Long stay", start: "2026-12-10", end: "2026-12-15", trip: t.id }));
+  const html = pg("tripPageHtml")(t, members, trips, "2026-12-01", "isa");
+  ok(html.includes("Long stay"), "the stay is listed");
+  ok(html.indexOf("Long stay") > html.indexOf("Outside the trip dates"), "under Outside the trip dates");
+}));
+
+test("trip page fix: who [] shows nobody, and an edit saves only what was chosen", withPlaces(() => {
+  const { t, members, trips } = londonPage({ who: [] });
+  const html = pg("tripPageHtml")(t, members, trips, "2026-12-01", "isa");
+  ok(!/ev-status">Isa</.test(html), "no Isa chip for nobody");
+  eq(act("whoValue")([]), ""); eq(act("whoValue")(["hugo"]), "hugo"); eq(act("whoValue")(["isa", "hugo"]), "both");
+  const data = fakeData([t], []);
+  const base = { name: "London", start: t.start, end: t.end, status: "booked", stops: "London" };
+  ok(typeof act("saveTripEdit")(data, t, { ...base, who: "" }, { me, now }) === "string", "nobody chosen is not saved as Isa");
+  eq(data.calls.length, 0);
+  act("saveTripEdit")(data, t, { ...base, who: "hugo" }, { me, now });
+  eq(data.calls[0][2].who, ["hugo"]);
+}));
+
+test("trip page fix: the trip level redraws on new data (refreshable, like the event page)", async () => {
+  const { refreshable } = await import("../js/sheet.js");
+  ok(refreshable({ kind: "trip", id: "tr_aaaaaaaa" }), "trip"); ok(refreshable({ kind: "event", id: "x" }), "event");
+});

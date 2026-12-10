@@ -50,8 +50,9 @@ const slug = (s) => String(s || "").trim().toLowerCase();
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 const firstError = (errs) => (errs.length ? errs[0][0].toUpperCase() + errs[0].slice(1) + "." : undefined);
 export const WHO_CHOICES = [["isa", "Isa"], ["hugo", "Hugo"], ["both", "Both"]];
-export const whoValue = (who) => ((who || []).length > 1 ? "both" : (who || [])[0] || "isa");
-const whoList = (v) => (v === "both" ? ["isa", "hugo"] : [v]);
+/* nobody chosen stays nobody: no default to Isa, and only what was chosen is saved */
+export const whoValue = (who) => ((who || []).length > 1 ? "both" : (who || [])[0] || "");
+const whoList = (v) => (v === "both" ? ["isa", "hugo"] : v ? [v] : []);
 
 /* "London, Porto": one stop per city, keeping a known stop's country */
 export function parseStops(text, old = []) {
@@ -95,7 +96,9 @@ export function addMember(data, trip, e, { me, now }) {
    takes the events already in its city and dates at once (the person making
    it is the yes), leaving those in another live trip alone. */
 export function createTrip(data, s, { me, now }) {
-  const city = slug(s.city || s.name);
+  /* New trip is "a city and dates" (spec): the city is asked for, never guessed from the name */
+  const city = slug(s.city);
+  if (!city) return "Add the city.";
   const name = String(s.name || "").trim() || cap(city);
   const trip = newTrip({ name, stops: city ? [{ city, country: countryOf(city) || "" }] : [], start: s.start, end: s.end,
     status: s.status || "idea" }, { me, now });
