@@ -525,3 +525,37 @@ test("Year agenda HTML: a suggestion lists its events with the two answers; an o
   eq([...open.querySelectorAll('[data-act="event"]')].map((b) => b.dataset.id), ["f1", "s1", "a1"], "London opened lists its members");
   ok(open.querySelector('[data-act="trip-open"]').textContent.includes("Open trip"));
 });
+
+// ---- fix round 1 ----
+test("I1: every live trip's flag comes before the reader's own events, the other person's greyed", () => {
+  const away = trip3("tr_ffffffff", { name: "Paris", stops: [{ city: "paris", country: "FR" }], start: "2027-07-10", end: "2027-07-12", who: ["hugo"], owner: "hugo" });
+  const evs = [
+    yev("gig", "2027-07-02", "live-music", { owner: "isa" }),
+    yev("pf", "2027-07-10", "transport", { city: "paris", owner: "hugo", trip: away.id }),
+  ];
+  const all = cm("monthEmojis")(evs, "2027-07", { me: "isa", max: 4, trips: [away] });
+  eq(all[0], { emo: "🇫🇷", grey: true }, "the trip first, greyed");
+  eq(all.length, 2, "then the gig");
+  eq(cm("monthEmojis")(evs, "2027-07", { me: "isa", max: 1, trips: [away] }), [{ emo: "🇫🇷", grey: true }], "closed: the trip's flag");
+});
+
+test("m1: monthEmojis reads trip members from the unfiltered list when given one", () => {
+  const nowhere = trip3("tr_99999999", { name: "Somewhere", stops: [{ city: "nowhere", country: "" }], start: "2027-08-03", end: "2027-08-05", who: ["hugo"], owner: "hugo" });
+  const hidden = yev("h1", "2027-08-03", "accommodation", { owner: "hugo", trip: nowhere.id });
+  const got = cm("monthEmojis")([], "2027-08", { me: "isa", max: 4, trips: [nowhere], members: [hidden] });
+  eq(got[0].emo, iconFor({ type: "accommodation" }, hidden, "isa"), "the card's fallback emoji, from the member the filter hid");
+  eq(got[0].grey, true);
+});
+
+test("m3: a trip member dated only to a month shows its month, never a broken date", () => {
+  if (typeof calendar.yearRowHtml !== "function") throw new Error("calendar.js has no yearRowHtml()");
+  const { london, events } = decFixture();
+  const vague = yev("vague", "2026-12", "activity", { owner: "isa", trip: london.id, title: "Something in December" });
+  const box = document.createElement("div");
+  box.innerHTML = calendar.yearRowHtml("2026-12", { all: [...events, vague], trips: [london], me: "isa", today: "2026-12-10" }, london.id);
+  const line = box.querySelector('[data-act="event"][data-id="vague"]');
+  ok(line, "the line is drawn");
+  const d = line.querySelector(".trip-line-d").textContent;
+  eq(d, "Dec", "the month");
+  ok(!/NaN|undefined|\b0 /.test(box.textContent), "no broken dates anywhere");
+});

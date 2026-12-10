@@ -12,7 +12,7 @@
 "use strict";
 
 import { escapeHtml as esc, markJump, isJumping, clearJump } from "./util.js";
-import { addDays, dayOfWeek, todayKey } from "./dates.js";
+import { addDays, dayOfWeek, todayKey, precision } from "./dates.js";
 import { loadRange } from "./views.js";
 import { holidayOn } from "./holidays.js";
 import { readPrefs } from "./prefs.js";
@@ -158,9 +158,10 @@ function stripInner() {
 const SHORTM = MONTHS.map((m) => m.slice(0, 3));
 const todayMonth = () => frame.today.slice(0, 7);
 function yearCell(ym, open) {
-  const emos = monthEmojis(frame.all, ym, { me: frame.me, order: frame.order, max: open ? 4 : 1, trips: frame.trips });
+  const emos = monthEmojis(frame.all, ym, { me: frame.me, order: frame.order, max: open ? 4 : 1, trips: frame.trips, members: frame.raw });
   const items = yearItems(frame.all, ym, frame.trips);
-  const nt = items.filter((x) => x.kind !== "event").length, n = items.length - nt;
+  /* live trips and events; a suggestion is a question, not a plan */
+  const nt = items.filter((x) => x.kind === "trip").length, n = items.filter((x) => x.kind === "event").length;
   const what = [nt ? `${nt} trip${nt === 1 ? "" : "s"}` : "", n ? `${n} event${n === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
   const cls = ["lc-d", "ym", ym === todayMonth() ? "today" : "", ym === S.sel.slice(0, 7) ? "sel" : "", ym < todayMonth() ? "past" : ""]
     .filter(Boolean).join(" ");
@@ -301,15 +302,22 @@ function lwCard(lw) {
    card in place (one at a time: openTrip), listing its events, one line
    each, and "Open trip". */
 let openTrip = null;
-const dayMonth = (d) => `${Number(d.slice(8))} ${SHORTM[Number(d.slice(5, 7)) - 1]}`;
+/* "5 Dec"; a date known only to the month is "Dec", only to the year "2027" */
+const dayMonth = (d) => {
+  const p = precision(d);
+  const mon = p === "day" || p === "month" ? SHORTM[Number(d.slice(5, 7)) - 1] : "";
+  return p === "day" ? `${Number(d.slice(8))} ${mon}` : mon || String(d || "").slice(0, 4);
+};
+const isDay = (d) => precision(d) === "day";
 /* "11 - 14 Dec", "27 Dec - 3 Jan", "5 Dec" */
 function spanText(a, b) {
-  if (!b || b <= a) return dayMonth(a);
+  if (!b || b <= a || !isDay(a) || !isDay(b)) return dayMonth(a);
   return a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))} - ${dayMonth(b)}` : `${dayMonth(a)} - ${dayMonth(b)}`;
 }
 /* a line's date: "Fri 11" for one day, "11 - 14" (or across months) for a span */
 function lineDate(e) {
-  const end = e.end && e.end > e.start ? e.end : null;
+  if (!isDay(e.start)) return dayMonth(e.start);
+  const end = e.end && isDay(e.end) && e.end > e.start ? e.end : null;
   if (!end) return shortDate(e.start);
   return e.start.slice(0, 7) === end.slice(0, 7) ? `${Number(e.start.slice(8))} - ${Number(end.slice(8))}` : spanText(e.start, end);
 }

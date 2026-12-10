@@ -470,18 +470,21 @@ export function stripEmoji(e, viewer, a = activitiesOf(e)[0]) {
    the way home, ranked as the Grid ranks a day (mine and shared before the
    other person's, then the viewer's order), each as its emoji, with a
    duplicate emoji dropped and at most `max` kept (1 closed, 4 open). `grey`
-   marks the other person's event. The month's accepted trips come first,
-   each as its flags (tripEmoji), earliest first; their members are not
-   counted again. Mine and shared still rank before the other person's: a
-   greyed trip of theirs follows my own events. */
-export function monthEmojis(events, ym, { me = null, order = DAY_PRIORITY, max = 4, trips = [] } = {}) {
+   marks the other person's event. The month's accepted trips come first of
+   all, each as its flags (tripEmoji), earliest first, the other person's
+   greyed but still ahead of the reader's own events; their members are not
+   counted again. `members` is the list a trip's members are read from (the
+   unfiltered events, so the strip's fallback emoji matches the trip card);
+   it defaults to `events`. */
+export function monthEmojis(events, ym, { me = null, order = DAY_PRIORITY, max = 4, trips = [], members: pool = events } = {}) {
   const span = order.length + 2;
   const tripRows = tripsInMonth(trips, ym).filter(isLive)
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
     .map((t, i) => {
-      const members = membersOf(t, events);
+      const members = membersOf(t, pool);
       const theirs = tripIsTheirs(t, members, me) ? 1 : 0;
-      return { emo: tripEmoji(t, members, me), theirs, key: theirs * span * 2 - span + i / 1000 };
+      /* below every event's key (the lowest is 0): all trips lead, in start order */
+      return { emo: tripEmoji(t, members, me), theirs, key: -1 - span * 4 + i / 1000 };
     });
   const ranked = yearEvents(events, ym, trips)
     .filter((e) => !isHomeward(e))
