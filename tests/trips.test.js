@@ -162,3 +162,130 @@ test("trip-actions: no declines through saveTrip, events untouched", () => {
   ok(data.calls[0][1] === sug, "prev is the stored record");
   eq(out.state, "declined");
 });
+
+// ---- Task 4: the trip page, New trip, the flows its handlers run ----
+const page = await import("../js/view-trip.js").catch((e) => ({ __err: e }));
+const pg = (n) => { if (typeof page[n] !== "function") throw new Error(`view-trip.js has no ${n}() ${page.__err ? page.__err.message : ""}`); return page[n]; };
+function londonPage(o = {}) {
+  const { london, porto, events } = fixture();
+  const members = events.filter((e) => ["f1", "s1", "a1", "a2"].includes(e.id)).map((e) => ({ ...e, trip: london.id }));
+  const t = { ...london, proposed: [], status: "booked", ...o };
+  return { t, members, trips: [t, porto] };
+}
+
+test("trip page: hero, day by day with check in, On to Porto", withPlaces(() => {
+  const { t, members, trips } = londonPage();
+  const html = pg("tripPageHtml")(t, members, trips, "2026-12-10", "isa");
+  ok(html.includes("London"), "name"); ok(html.includes("4 days"), "length"); ok(html.includes("tomorrow"), "countdown");
+  ok(/check in/i.test(html), "check in"); ok(/check out/i.test(html), "check out"); ok(html.includes("On to Porto"), "on to");
+  ok(html.includes("Fri 11 - Mon 14 Dec"), "from - to");
+  ok(html.includes("Booked") && html.includes("Isa"), "status and who");
+  ok(html.includes("Add to this trip"), "add row");
+  ok(!/[\u2013\u2014]/.test(html), "no en or em dash");
+}));
+
+test("trip page: a javascript: link is dropped, an https one kept, titles escaped", withPlaces(() => {
+  const { t, members, trips } = londonPage({ name: "<img src=x onerror=alert(1)>",
+    links: [{ label: "Bad", url: "javascript:alert(1)" }, { label: "Guide", url: "https://example.com/guide" }] });
+  members[2] = { ...members[2], title: "<img src=y>" };
+  const html = pg("tripPageHtml")(t, members, trips, "2026-12-10", "isa");
+  ok(!html.includes("javascript:"), "javascript link dropped"); ok(!html.includes("Bad"), "its row too");
+  ok(html.includes('href="https://example.com/guide"'), "https kept");
+  ok(!html.includes("<img"), "no raw img"); ok(html.includes("&lt;img src=x"), "trip name escaped"); ok(html.includes("&lt;img src=y&gt;"), "event title escaped");
+}));
+
+test("trip page: To do lists the trip's own items, then members' open ones labelled with their event", withPlaces(() => {
+  const { t, members, trips } = londonPage({ checklist: [{ id: "c1", text: "Oyster card", done: false }] });
+  members[2] = { ...members[2], title: "Show", checklist: [{ id: "x1", text: "Print tickets", done: false }, { id: "x2", text: "Old", done: true }] };
+  const html = pg("tripPageHtml")(t, members, trips, "2026-12-10", "isa");
+  const a = html.indexOf("Oyster card"), b = html.indexOf("Print tickets");
+  ok(a > 0 && b > a, "trip item first"); ok(!html.includes(">Old<"), "done member item left out");
+}));
+
+test("trip page: a member dated outside the trip still shows, under Outside the trip dates", withPlaces(() => {
+  const { t, members, trips } = londonPage();
+  members.push(ev("late", { title: "Late dinner", start: "2026-12-20", trip: t.id }));
+  const html = pg("tripPageHtml")(t, members, trips, "2026-12-10", "isa");
+  ok(html.includes("Outside the trip dates") && html.includes("Late dinner"));
+}));
+
+test("tripDays: two live trips start on the end day, the earliest start then id is next", () => {
+  const l = trip("tr_aaaaaaaa", {});
+  const b = trip("tr_cccccccc", { name: "B", start: "2026-12-14", end: "2026-12-16" });
+  const a = trip("tr_bbbbbbbb", { name: "A", start: "2026-12-14", end: "2026-12-20" });
+  eq(T.tripDays(l, [], [l, b, a])[3].next.id, "tr_bbbbbbbb");
+});
+
+test("claimOnCreate with trips: an event pointing at a dead trip is free; another city in range is not taken", withPlaces(() => {
+  const { london, events } = fixture();
+  const dangling = ev("d1", { start: "2026-12-12", trip: "tr_gone0000" });
+  const dead = ev("d2", { start: "2026-12-12", trip: "tr_dead0000" });
+  const live = ev("d3", { start: "2026-12-12", trip: "tr_live0000" });
+  const paris = ev("p1", { start: "2026-12-12", city: "paris" });
+  const trips = [{ ...trip("tr_dead0000", {}), state: "declined" }, trip("tr_live0000", {})];
+  const all = [...events, dangling, dead, live, paris];
+  eq(T.claimOnCreate(london, all, trips).map((e) => e.id).sort(), ["a1", "a2", "d1", "d2", "f1", "s1"]);
+  eq(T.claimOnCreate(london, all).map((e) => e.id).sort(), ["a1", "a2", "f1", "s1"], "old behaviour without trips");
+}));
+
+test("trip flows: edit the name saves one trip with the new name", withPlaces(() => {
+  const { london, events } = fixture();
+  const data = fakeData([london], events);
+  const err = act("saveTripEdit")(data, london, { name: "London again", start: london.start, end: london.end, status: "booked", who: "both", stops: "London, Porto" }, { me, now });
+  eq(err, undefined);
+  const [, prev, next] = data.calls[0];
+  eq(data.calls[0][0], "saveTrip"); ok(prev === london);
+  eq(next.name, "London again"); eq(next.who, ["isa", "hugo"]); eq(next.stops, [{ city: "london", country: "GB" }, { city: "porto", country: "PT" }]);
+  ok(/end before start/i.test(act("saveTripEdit")(data, london, { name: "x", start: "2026-12-14", end: "2026-12-11", status: "booked", who: "isa", stops: "" }, { me, now })), "end before start refused");
+}));
+
+test("trip flows: remove a member, then add it back", withPlaces(() => {
+  const { london, events } = fixture();
+  const tagged = events.map((e) => (e.id === "a1" ? { ...e, trip: london.id } : e));
+  const data = fakeData([london], tagged);
+  act("removeMember")(data, london, tagged.find((e) => e.id === "a1"), { me, now });
+  let p = data.calls[0][1];
+  eq(p.trips[0][1].removed, ["a1"]); eq(p.events.map(([prev, n]) => [prev.id, n.trip]), [["a1", null]]);
+  const out = p.events[0][1];
+  const data2 = fakeData([p.trips[0][1]], tagged.map((e) => (e.id === "a1" ? out : e)));
+  act("addMember")(data2, p.trips[0][1], out, { me, now });
+  p = data2.calls[0][1];
+  eq(p.trips[0][1].removed, []); eq(p.events[0][1].trip, london.id);
+}));
+
+test("trip flows: New trip Cruise 2027-04-03..07 as an idea, one saveAll, claims the events in its dates", () => {
+  const evs = [ev("c1", { city: "cruise", start: "2027-04-04" }), ev("c2", { city: "cruise", start: "2027-05-01" })];
+  const data = fakeData([], evs);
+  const r = act("createTrip")(data, { name: "Cruise", city: "", start: "2027-04-03", end: "2027-04-07", status: "idea" }, { me, now });
+  ok(r && r.trip, "returns the trip"); eq(data.calls.length, 1); eq(data.calls[0][0], "saveAll");
+  const p = data.calls[0][1];
+  eq(p.trips[0][0], null); const t = p.trips[0][1];
+  eq([t.name, t.status, t.state, t.start, t.end], ["Cruise", "idea", "trip", "2027-04-03", "2027-04-07"]);
+  eq(t.stops, [{ city: "cruise", country: "" }]);
+  eq(p.events.map(([prev, n]) => [prev.id, n.trip]), [["c1", t.id]]);
+  ok(typeof act("createTrip")(fakeData([], []), { name: "", city: "", start: "2027-04-03", end: "2027-04-07", status: "idea" }, { me, now }) === "string", "no name refused");
+});
+
+test("trip flows: merge lists adjacent live trips, merges in one saveAll; delete keeps events", withPlaces(() => {
+  const { london, porto, events } = fixture();
+  const far = trip("tr_ffffffff", { name: "Far", start: "2027-03-01", end: "2027-03-04" });
+  eq(act("mergeChoices")(london, [london, porto, far, { ...porto, id: "tr_dddddddd", state: "suggested" }]).map((t) => t.id), [porto.id]);
+  const data = fakeData([london, porto], events);
+  act("mergeTripsInto")(data, london, porto, { me, now });
+  const p = data.calls[0][1];
+  eq(data.calls[0][0], "saveAll");
+  eq(p.trips.map(([prev, n]) => [prev.id, n.id, !!n.deleted]), [[london.id, london.id, false], [porto.id, porto.id, true]]);
+  eq(p.events.map(([, n]) => [n.id, n.trip]), [["hop", london.id], ["home", london.id]]);
+  const d = fakeData([london, porto], events);
+  act("deleteTrip")(d, porto, { me, now });
+  const q = d.calls[0][1];
+  eq(q.trips[0][1].deleted, true); eq(q.events.map(([, n]) => [n.id, n.trip, !!n.deleted]), [["hop", null, false], ["home", null, false]]);
+}));
+
+test("trip flows: Add to a trip lists live trips covering the event; Add to this trip lists free events in its dates", withPlaces(() => {
+  const { london, porto, events } = fixture();
+  const sug = { ...porto, id: "tr_eeeeeeee", state: "suggested" };
+  eq(act("tripChoicesFor")(ev("x", { start: "2026-12-14" }), [london, porto, sug]).map((t) => t.id), [london.id, porto.id]);
+  const inLondon = events.map((e) => (e.id === "a1" ? { ...e, trip: london.id } : e));
+  eq(act("addChoices")(london, inLondon, [london, porto]).map((e) => e.id), ["s1", "f1", "a2"], "by day, untimed first");
+}));

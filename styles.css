@@ -448,6 +448,18 @@ a.ticket:hover { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor
 .ev-title.cancelled { text-decoration: line-through; }
 .ev-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ev-status { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
+/* the trip page (trips, Task 4): the hero is the accent fade, the accent on
+   its large title; then one row per day, the day at the left, its events in
+   a grouped list */
+.trip-hero { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-radius: 28px; padding: 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-bottom: 8px; }
+.trip-hero p { margin: 0; }
+.trip-hero-t { margin: 0; overflow-wrap: anywhere; color: var(--md-sys-color-primary); }
+.trip-hero-t.cancelled { text-decoration: line-through; }
+.tdays { display: flex; flex-direction: column; gap: 8px; }
+.tday { display: flex; gap: 12px; min-width: 0; }
+.tday-d { flex: none; width: 48px; display: flex; flex-direction: column; align-items: center; padding-top: 8px; }
+.tday-evs { flex: 1; min-width: 0; }
+.tday-free { margin: 0; padding: 12px 0; }
 button.m3-list-item, a.m3-list-item { width: 100%; text-align: left; text-decoration: none; color: inherit; }
 .m3-list-item .m3-btn { text-decoration: none; }
 .add-row { color: var(--md-sys-color-primary); }

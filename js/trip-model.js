@@ -5,7 +5,7 @@
    deleted}. An event joins a trip through e.trip (the trip id). */
 "use strict";
 
-import { touch } from "./model.js";
+import { touch, PEOPLE } from "./model.js";
 import { countryOf, flagOf, HOME_COUNTRY } from "./places.js";
 import { activitiesOf, iconFor } from "./icons.js";
 import { stayRole } from "./cal-model.js";
@@ -13,7 +13,6 @@ import { addDays, daysOf, isValidDate, precision } from "./dates.js";
 
 const STATUSES = ["idea", "planned", "booked", "cancelled"];
 const STATES = ["suggested", "trip", "declined"];
-const PEOPLE = ["isa", "hugo"];
 
 const live = (e) => !!e && !e.deleted;
 const firstType = (e) => { const a = activitiesOf(e)[0]; return a ? a.type : ""; };
@@ -123,7 +122,9 @@ export function countdown(trip, today) {
 
 export function tripDays(trip, members, trips) {
   const out = [];
-  const others = (trips || []).filter((t) => t.id !== trip.id && isLive(t));
+  /* two trips starting on the end day: the earliest start, then the id */
+  const others = (trips || []).filter((t) => t.id !== trip.id && isLive(t))
+    .sort((a, b) => (a.start !== b.start ? (a.start < b.start ? -1 : 1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (let d = trip.start; d <= trip.end && out.length < 400; d = addDays(d, 1)) {
     const rows = [];
     for (const e of members) {
@@ -198,8 +199,11 @@ export function tripsInMonth(trips, ym) {
   });
 }
 
-export function claimOnCreate(trip, events) {
+/* With `trips`, an event is taken only when the trip it points at is live
+   (a missing, deleted or declined one leaves it free); without, any other
+   trip id takes it (the first contract). */
+export function claimOnCreate(trip, events, trips) {
   const cities = new Set((trip.stops || []).map((s) => s.city));
-  return events.filter((e) => live(e) && cities.has(e.city) && e.start >= trip.start && e.start <= trip.end
-    && (!e.trip || e.trip === trip.id));
+  const taken = (e) => !!e.trip && e.trip !== trip.id && (trips ? !!tripOf(e, trips) : true);
+  return events.filter((e) => live(e) && cities.has(e.city) && e.start >= trip.start && e.start <= trip.end && !taken(e));
 }

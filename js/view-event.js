@@ -15,7 +15,9 @@ import { CATEGORIES as MONEY, formatCents, visibleCosts, toCents } from "./money
 import { CATEGORIES, GROUPS, iconFor, categoryOf, onlyIcon, activitiesOf, showsInYear, isOneEmoji } from "./icons.js";
 import { readForm, costDefaults, canChangeCost, addTask, addCost, addLinkTo, whenParts, mapsUrl, isMapsUrl, toDraft, costPayerText, mergeDraftCosts,
   spanAfterStartChange, spanAfterEndChange, copyToDay, replaceCost, replaceTask, replaceLink, findLinkIndex, statusChoice, draftKey, isDirty, ownerChoices, defaultOwner } from "./event-form.js";
-import { defaultCity, shownStatus, categoryGroup, iconsOf } from "./cal-model.js";
+import { defaultCity, shownStatus, categoryGroup, iconsOf, isAway } from "./cal-model.js";
+import { tripOf } from "./trip-model.js";
+import { openTripChoice } from "./view-trip.js";
 import { registerLevel, openLevel, replaceTop, back, closeAll, topLevel, openLayer, closeLayer, snack } from "./sheet.js";
 import { loadRange } from "./views.js";
 import { detailGrey } from "./calendar.js";
@@ -150,6 +152,11 @@ function eventPage(e) {
       trail: maps && e.venue ? `<a class="m3-btn m3-btn--text" href="${esc(maps)}" target="_blank" rel="noopener noreferrer">${ms("near_me")}Directions</a>` : "" }));
   }
   rows.push(li({ icon: "group", text: e.owner === "shared" ? "Isa and Hugo" : personName(e.owner), sub: e.guests ? `With ${e.guests}` : "Who" }));
+  /* its trip, or a way into one for an away event (trips, Task 4) */
+  const trip = tripOf(e, data.trips ? data.trips() : []);
+  const chev = `<span class="m3-list-item__trail">${ms("chevron_right")}</span>`;
+  if (trip) rows.push(li({ icon: "luggage", text: `Part of trip ${trip.name}`, tag: "button", attrs: ` data-act="opentrip" data-id="${esc(trip.id)}"`, trail: chev }));
+  else if (isAway(e)) rows.push(li({ icon: "luggage", text: "Add to a trip", tag: "button", attrs: ' data-act="addtrip"', trail: chev }));
   rows.push(yearRow(e));
   /* Stored tickets open the phone's copy, offline too (ticket-view.js catches
      the data-tk taps); a Drive link stays as "Open in Drive". */
@@ -257,15 +264,18 @@ function formPage(d) {
 }
 
 /* ---------- small dialogs: a cost, a to-do, a link ---------- */
-/* spec: [{ type: "text", key, label, placeholder, inputmode, trail }, { type: "chips", key, label, options, wrap }, { type: "note", id }]
+/* spec: [{ type: "text", key, label, placeholder, inputmode, trail }, { type: "chips", key, label, options, wrap }, { type: "note", id },
+   { type: "date", key, label }] (a day, picked with the date picker)
    state holds the values; isValid(state) enables the button; submit(state)
    returns an error message, or nothing when it worked (the dialog then
-   closes). */
-function smallDialog({ title, fields, state, okLabel = "Add", isValid, submit, onChange }) {
+   closes, and onDone runs once it has). Exported for the trip page. */
+export function smallDialog({ title, fields, state, okLabel = "Add", isValid, submit, onChange, onDone }) {
+  const dateBtn = (f) => `<button type="button" class="fld-main" data-date="${f.key}" aria-label="${esc(f.label)}, ${esc(state[f.key] ? dateLabel(state[f.key]) : "Choose a day")}">${esc(state[f.key] ? dateLabel(state[f.key]) : "Choose a day")}</button>`;
   const chipHtml = (f) => `<div class="m3-chips dlg-chips" role="radiogroup" aria-label="${esc(f.label)}">${f.options.map(([v, l]) =>
     `<button type="button" role="radio" aria-checked="${state[f.key] === v}" class="m3-chip${state[f.key] === v ? " is-selected" : ""}" data-chip="${f.key}" data-v="${esc(v)}">${state[f.key] === v ? ms("check") : ""}${esc(l)}</button>`).join("")}</div>`;
   const fieldHtml = (f) => {
     if (f.type === "chips") return `<div class="dlg-grp" data-grp="${f.key}"><p class="m3-label-l m3-variant">${esc(f.label)}</p>${chipHtml(f)}</div>`;
+    if (f.type === "date") return `<div class="m3-field fld" data-dgrp="${f.key}"><span class="m3-field__label">${esc(f.label)}</span>${dateBtn(f)}<span class="m3-icon fld-ic" aria-hidden="true">calendar_today</span></div>`;
     if (f.type === "note") return `<p class="m3-body-s m3-variant" data-note="${f.id}">${esc(f.text(state))}</p>`;
     return `<label class="m3-field"><span class="m3-field__label">${esc(f.label)}</span>`
       + `<input class="m3-field__input" data-d="${f.key}" value="${esc(state[f.key] || "")}" placeholder="${esc(f.placeholder || "")}"${f.inputmode ? ` inputmode="${f.inputmode}"` : ""} autocomplete="off">`
@@ -284,7 +294,7 @@ function smallDialog({ title, fields, state, okLabel = "Add", isValid, submit, o
       const submitNow = () => {
         if (!isValid(state)) return;
         const err = submit(state);
-        if (err) showErr(err); else closeLayer(layer);
+        if (err) showErr(err); else closeLayer(layer, onDone);
       };
       el.addEventListener("input", (e) => {
         const k = e.target.dataset && e.target.dataset.d;
@@ -308,6 +318,24 @@ function smallDialog({ title, fields, state, okLabel = "Add", isValid, submit, o
           g.querySelector(`[data-v="${CSS.escape(c.dataset.v)}"]`).focus({ preventScroll: true });
           ok().disabled = !isValid(state);
           if (onChange) onChange(state, el);
+          return;
+        }
+        const dt = e.target.closest("[data-date]");
+        if (dt) {
+          const f = fields.find((x) => x.key === dt.dataset.date);
+          openDatePicker({ value: state[f.key], title: f.label }).then((day) => {
+            if (!day || layer.closing) return;
+            state[f.key] = day;
+            if (onChange) onChange(state, el);
+            for (const g of fields.filter((x) => x.type === "date")) {
+              const n = el.querySelector(`[data-dgrp="${g.key}"] [data-date]`);
+              if (n) n.outerHTML = dateBtn(g);
+            }
+            const again = el.querySelector(`[data-dgrp="${f.key}"] [data-date]`);
+            if (again) again.focus({ preventScroll: true });
+            ok().disabled = !isValid(state);
+            showErr("");
+          });
           return;
         }
         const b = e.target.closest("[data-dlg]");
@@ -426,7 +454,7 @@ function saveForm(l) {
   if (l.kind === "new") {
     let ev;
     try { ev = newEvent(fields, { me: me(), now: new Date() }); } catch (err) { snack(String(err.message || err)); return; }
-    const saved = save(null, { ...ev, costs: draft.costs });
+    const saved = save(null, { ...ev, costs: draft.costs, ...(draft.trip ? { trip: draft.trip } : {}) });
     if (saved) { draft = null; picker = null; replaceTop({ kind: "event", id: saved.id }, "deeper"); }
   } else {
     const prev = find(l.id);
@@ -561,6 +589,8 @@ function onPageAction(b, e) {
   const a = b.dataset.act;
   if (a === "edit") { draft = toDraft(e); origKey = draftKey(draft); picker = null; needing = null; catManual = true; openLevel({ kind: "edit", id: e.id }); return; }
   if (a === "menu") { openMenu(b, e); return; }
+  if (a === "opentrip") { openLevel({ kind: "trip", id: b.dataset.id }); return; }
+  if (a === "addtrip") { openTripChoice(b, e); return; }
   if (a === "copyref") {
     copyText(b.dataset.v).then((ok) => { if (ok) snack("Copied " + b.dataset.v); });
     return;
@@ -690,12 +720,15 @@ export function initEvent(ctx) {
 }
 
 /* The + button: an empty form. F21: the day sheet's own "+" passes that day,
-   so the form (and F22's trip-aware default city) starts there. */
-export function newEventForm(date, end) {
+   so the form (and F22's trip-aware default city) starts there. `extra`
+   ({city, trip}): the trip page's New event, in that trip and its city. */
+export function newEventForm(date, end, extra = null) {
   if (!me()) { snack("Choose who you are in Settings first."); return; }
   draft = blank(date);
   /* a long weekend's + passes its last day, so the form ends there (calendar.js) */
   if (end && end !== draft.start) draft.end = end;
+  if (extra && extra.city) draft.city = extra.city[0].toUpperCase() + extra.city.slice(1);
+  if (extra && extra.trip) draft.trip = extra.trip;
   origKey = draftKey(draft); picker = null; needing = null; catManual = false;
   openLevel({ kind: "new" });
   setTimeout(() => { const t = document.querySelector('#sheetRoot [data-f="title"]'); if (t) t.focus({ preventScroll: true }); }, 60);

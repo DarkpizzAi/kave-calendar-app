@@ -28,7 +28,7 @@ import { answerSuggestion } from "./trip-actions.js";
 import { longWeekends, freeLongWeekends, longWeekendTitle } from "./long-weekends.js";
 import { scaleOf } from "./scale.js";
 import { tick, brrr, calm, toToday } from "./haptics.js";
-import { openLevel, snack } from "./sheet.js";
+import { openLevel, openLayer, closeLayer, snack } from "./sheet.js";
 import { ms, offlineCardHtml } from "./chrome-icons.js";
 import { iconFor, activitiesOf } from "./icons.js";
 import { play, EASE, motionFactor } from "../m3/kave-m3.js";
@@ -181,8 +181,10 @@ function yearStripInner() {
     : `<button type="button" class="lc-title" data-act="toggle" aria-expanded="${open}" aria-label="${esc(year)}, ${open ? "show one half-year" : "show the whole year"}"><span class="m3-title-m">${esc(year)}</span></button>`;
   const chev = (act, icon, lbl) => `<button type="button" class="m3-icon-btn lc-chev" data-act="${act}" aria-label="${lbl}">${ms(icon)}</button>`;
   const title = `<span class="lc-name">${chev("yprev", "chevron_left", "Previous year")}${name}${chev("ynext", "chevron_right", "Next year")}</span>`;
+  /* Year's +: New event or New trip (trips, Task 4); the FAB stays the Calendar's */
   const head = `<div class="lc-head">${title}<span class="sp"></span>`
-    + `<button type="button" class="lc-title" data-act="today" aria-label="Back to today"><span class="m3-title-m">Today</span></button></div>`;
+    + `<button type="button" class="lc-title" data-act="today" aria-label="Back to today"><span class="m3-title-m">Today</span></button>`
+    + `<button type="button" class="m3-icon-btn" data-act="year-add" aria-label="New event or trip" aria-haspopup="menu">${ms("add")}</button></div>`;
   /* open (phone or wide) is the whole year, two rows of six; closed is the half-year the selected month is in */
   const months = open ? yearMonths(year) : stripHalf(ym);
   const body = `<div class="lc-year${open ? " open" : ""}">${months.map((m) => yearCell(m, open)).join("")}</div>`;
@@ -926,6 +928,7 @@ function onClick(e) {
     else if (a === "ymonth") pickYm(b.dataset.ym);
     /* a long weekend's add: the new-event form starts on its first day and ends on its last */
     else if (a === "lw-add") ctx.add(b.dataset.start, b.dataset.end);
+    else if (a === "year-add") yearAdd(b);
     else if (a === "day") openLevel({ kind: "day", d: b.dataset.d });
     else if (a === "trip") toggleTrip(b.dataset.id);
     /* the trip page is the "trip" level (registered with the trip page) */
@@ -962,6 +965,20 @@ function toggleTrip(id) {
   }
   rowCache = null;
   syncBox();
+}
+
+/* Year's +: a menu, New event or New trip. */
+function yearAdd(anchor) {
+  const layer = openLayer({
+    kind: "menu", anchor, label: "Add",
+    html: `<button type="button" role="menuitem" data-m="event">${ms("event")}<span class="m3-body-l">New event</span></button>`
+      + `<button type="button" role="menuitem" data-m="trip">${ms("luggage")}<span class="m3-body-l">New trip</span></button>`,
+    onMount: (el) => el.addEventListener("click", (ev) => {
+      const m = ev.target.closest("[data-m]");
+      if (!m) return;
+      closeLayer(layer, () => (m.dataset.m === "trip" ? ctx.newTrip && ctx.newTrip() : ctx.add()));
+    }),
+  });
 }
 
 /* A suggestion answered here (Insights answers it the same way): the queue

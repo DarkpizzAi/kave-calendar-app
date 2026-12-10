@@ -4,7 +4,11 @@
    instance and writes through it. */
 "use strict";
 
-import { acceptWrites, declineTrip, tripOf } from "./trip-model.js";
+import { acceptWrites, declineTrip, tripOf, isLive, newTrip, validateTrip, claimOnCreate, addToTrip, removeFromTrip,
+  mergeTrips, deleteTripWrites } from "./trip-model.js";
+import { touch } from "./model.js";
+import { countryOf } from "./places.js";
+import { daysOf } from "./dates.js";
 
 const byId = (list, id) => (list || []).find((x) => x && x.id === id) || null;
 
@@ -35,4 +39,99 @@ export function answerSuggestion(data, trip, yes, { me, now }) {
     return !other || other.id === current.id;
   });
   return data.saveAll(pairsFor(w, data));
+}
+
+/* ---------- the trip page's writes (Task 4) ----------
+   Each takes the data instance and the records as the page last drew them,
+   reads the current ones by id, and writes once. A string back is an error
+   for the dialog to show; anything else worked. */
+const dayNum = (d) => { const [y, m, x] = d.split("-").map(Number); return Date.UTC(y, m - 1, x) / 86400000; };
+const slug = (s) => String(s || "").trim().toLowerCase();
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
+const firstError = (errs) => (errs.length ? errs[0][0].toUpperCase() + errs[0].slice(1) + "." : undefined);
+export const WHO_CHOICES = [["isa", "Isa"], ["hugo", "Hugo"], ["both", "Both"]];
+export const whoValue = (who) => ((who || []).length > 1 ? "both" : (who || [])[0] || "isa");
+const whoList = (v) => (v === "both" ? ["isa", "hugo"] : [v]);
+
+/* "London, Porto": one stop per city, keeping a known stop's country */
+export function parseStops(text, old = []) {
+  const out = [];
+  for (const part of String(text || "").split(",")) {
+    const city = slug(part);
+    if (!city || out.some((s) => s.city === city)) continue;
+    const had = old.find((s) => s.city === city);
+    out.push({ city, country: had ? had.country || "" : countryOf(city) || "" });
+  }
+  return out;
+}
+export const stopsText = (trip) => (trip.stops || []).map((s) => cap(s.city)).join(", ");
+
+export function saveTripEdit(data, trip, s, { me, now }) {
+  const cur = byId(data.trips(), trip.id);
+  if (!cur) return "This trip is no longer here.";
+  const next = { ...cur, name: String(s.name || "").trim(), start: s.start, end: s.end, status: s.status,
+    who: whoList(s.who), stops: parseStops(s.stops, cur.stops) };
+  const err = firstError(validateTrip(next));
+  if (err) return err;
+  data.saveTrip(cur, touch(next, me, now));
+  return undefined;
+}
+
+const writeOne = (data, w) => data.saveAll(pairsFor({ trip: w.trip, events: [w.event] }, data));
+
+export function removeMember(data, trip, e, { me, now }) {
+  const t = byId(data.trips(), trip.id), cur = byId(data.events(), e.id);
+  if (!t || !cur) return "This is no longer here.";
+  return writeOne(data, removeFromTrip(cur, t, me, now));
+}
+
+export function addMember(data, trip, e, { me, now }) {
+  const t = byId(data.trips(), trip.id), cur = byId(data.events(), e.id);
+  if (!t || !cur) return "This is no longer here.";
+  return writeOne(data, addToTrip(cur, t, me, now));
+}
+
+/* New trip: a name (or the city's), one stop, the dates and a status. It
+   takes the events already in its city and dates at once (the person making
+   it is the yes), leaving those in another live trip alone. */
+export function createTrip(data, s, { me, now }) {
+  const city = slug(s.city || s.name);
+  const name = String(s.name || "").trim() || cap(city);
+  const trip = newTrip({ name, stops: city ? [{ city, country: countryOf(city) || "" }] : [], start: s.start, end: s.end,
+    status: s.status || "idea" }, { me, now });
+  const err = firstError(validateTrip(trip));
+  if (err) return err;
+  const trips = data.trips();
+  const events = claimOnCreate(trip, data.events(), trips).map((e) => touch({ ...e, trip: trip.id }, me, now));
+  data.saveAll(pairsFor({ trip, events }, data));
+  return { trip };
+}
+
+/* Live trips that end or start within a day of this one (a road trip's legs). */
+export function mergeChoices(trip, trips) {
+  const near = (a, b) => Math.abs(dayNum(a) - dayNum(b)) <= 1;
+  return (trips || []).filter((t) => t.id !== trip.id && isLive(t) && (near(t.end, trip.start) || near(t.start, trip.end)))
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.id < b.id ? -1 : 1));
+}
+
+export function mergeTripsInto(data, trip, other, { me, now }) {
+  const into = byId(data.trips(), trip.id), from = byId(data.trips(), other.id);
+  if (!into || !from) return "This trip is no longer here.";
+  return data.saveAll(pairsFor(mergeTrips(into, from, data.events(), me, now), data));
+}
+
+export function deleteTrip(data, trip, { me, now }) {
+  const cur = byId(data.trips(), trip.id);
+  if (!cur) return "This trip is no longer here.";
+  return data.saveAll(pairsFor(deleteTripWrites(cur, data.events(), me, now), data));
+}
+
+/* Add to a trip (the event page): the live trips whose dates cover the event's start. */
+export const tripChoicesFor = (e, trips) => (trips || []).filter((t) => isLive(t) && t.start <= e.start && e.start <= t.end);
+
+/* Add to this trip: events with a day in its dates that are in no live trip. */
+export function addChoices(trip, events, trips) {
+  return (events || []).filter((e) => e && !e.deleted && e.trip !== trip.id && !tripOf(e, trips)
+    && daysOf(e).some((d) => d >= trip.start && d <= trip.end))
+    .sort((a, b) => [a.start, a.startTime || "", a.id].join("|").localeCompare([b.start, b.startTime || "", b.id].join("|")));
 }
