@@ -21,11 +21,14 @@ import { store } from "./store.js";
 import { indexByDay, eventsOn, pickDayIcon, iconsOf, todaysCount as cmTodaysCount, hasOpenTodos,
   agendaDays, stripWeek, monthCells, pinPick, clampDay, clampMonth, addMonths,
   categoryGroup, stripGesture, rowMeta, wheelNotch, wheelTarget,
-  stripEmoji, monthEmojis, yearEvents, yearMonths, stripHalf } from "./cal-model.js";
+  stripEmoji, monthEmojis, yearMonths, stripHalf, yearItems, tripIsTheirs, shortDate,
+  DAY_PRIORITY } from "./cal-model.js";
+import { membersOf, tripCounts, tripTodos, tripEmoji, tripLength, countdown } from "./trip-model.js";
+import { answerSuggestion } from "./trip-actions.js";
 import { longWeekends, freeLongWeekends, longWeekendTitle } from "./long-weekends.js";
 import { scaleOf } from "./scale.js";
 import { tick, brrr, calm, toToday } from "./haptics.js";
-import { openLevel } from "./sheet.js";
+import { openLevel, snack } from "./sheet.js";
 import { ms, offlineCardHtml } from "./chrome-icons.js";
 import { iconFor, activitiesOf } from "./icons.js";
 import { play, EASE, motionFactor } from "../m3/kave-m3.js";
@@ -86,12 +89,15 @@ function buildFrame() {
   const range = loadRange(today);
   /* every event at this detail level, cancelled included: the agenda keeps a
      cancelled one (struck through), the strip and the month leave it out */
-  const all = applyDetail(ctx.data.events(), me, S.detail).map((x) => x.event);
+  const raw = ctx.data.events();
+  const all = applyDetail(raw, me, S.detail).map((x) => x.event);
   const idx = indexByDay(all);
+  /* trips: Year draws them; Week never reads them */
+  const trips = ctx.data.trips ? ctx.data.trips() : [];
   if (!S.sel) S.sel = today;
   S.sel = clampDay(S.sel, range.min, range.max);
   S.month = clampMonth(S.month || S.sel.slice(0, 7), range.min, range.max);
-  return { me, order, today, thisYear: today.slice(0, 4), all, idx, range,
+  return { me, order, today, thisYear: today.slice(0, 4), raw, all, idx, range, trips,
     grey: (e) => isTheirs(e, me),
     on: (d) => idx.get(d) || [] };
 }
@@ -152,11 +158,13 @@ function stripInner() {
 const SHORTM = MONTHS.map((m) => m.slice(0, 3));
 const todayMonth = () => frame.today.slice(0, 7);
 function yearCell(ym, open) {
-  const emos = monthEmojis(frame.all, ym, { me: frame.me, order: frame.order, max: open ? 4 : 1 });
-  const n = yearEvents(frame.all, ym).length;
+  const emos = monthEmojis(frame.all, ym, { me: frame.me, order: frame.order, max: open ? 4 : 1, trips: frame.trips });
+  const items = yearItems(frame.all, ym, frame.trips);
+  const nt = items.filter((x) => x.kind !== "event").length, n = items.length - nt;
+  const what = [nt ? `${nt} trip${nt === 1 ? "" : "s"}` : "", n ? `${n} event${n === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
   const cls = ["lc-d", "ym", ym === todayMonth() ? "today" : "", ym === S.sel.slice(0, 7) ? "sel" : "", ym < todayMonth() ? "past" : ""]
     .filter(Boolean).join(" ");
-  const label = `${monthTitle(ym)}${ym === todayMonth() ? ", this month" : ""}${n ? `, ${n} event${n === 1 ? "" : "s"}` : ", nothing planned yet"}`;
+  const label = `${monthTitle(ym)}${ym === todayMonth() ? ", this month" : ""}${what ? `, ${what}` : ", nothing planned yet"}`;
   const body = open
     ? `<span class="ymos" aria-hidden="true">${emos.map((x) => `<span class="ymo m3-emoji${x.grey ? " grey" : ""}">${esc(x.emo)}</span>`).join("")}</span>`
     : `<span class="emos m3-emoji${emos[0] && emos[0].grey ? " grey" : ""}" aria-hidden="true">${emos[0] ? esc(emos[0].emo) : ""}</span>`;
@@ -286,9 +294,83 @@ function lwCard(lw) {
     + `<button type="button" class="m3-icon-btn lw-add" data-act="lw-add" data-start="${esc(lw.start)}" data-end="${esc(lw.end)}" aria-label="Add an event for ${esc(title)}">${ms("add")}</button></div>`;
 }
 
+/* ---- trips in Year ----
+   One card per trip stands in for its bookings. Three looks: an accepted trip
+   is a filled travel card, a trip idea is outlined with ❔, a suggestion is
+   outlined with "Suggested trip" and its two answers. A first tap opens a
+   card in place (one at a time: openTrip), listing its events, one line
+   each, and "Open trip". */
+let openTrip = null;
+const dayMonth = (d) => `${Number(d.slice(8))} ${SHORTM[Number(d.slice(5, 7)) - 1]}`;
+/* "11 - 14 Dec", "27 Dec - 3 Jan", "5 Dec" */
+function spanText(a, b) {
+  if (!b || b <= a) return dayMonth(a);
+  return a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))} - ${dayMonth(b)}` : `${dayMonth(a)} - ${dayMonth(b)}`;
+}
+/* a line's date: "Fri 11" for one day, "11 - 14" (or across months) for a span */
+function lineDate(e) {
+  const end = e.end && e.end > e.start ? e.end : null;
+  if (!end) return shortDate(e.start);
+  return e.start.slice(0, 7) === end.slice(0, 7) ? `${Number(e.start.slice(8))} - ${Number(end.slice(8))}` : spanText(e.start, end);
+}
+function tripLines(evs) {
+  if (!evs.length) return '<div class="trip-in m3-body-m"><span class="trip-none m3-body-s">Nothing in this trip yet</span></div>';
+  return `<div class="trip-in m3-body-m">${evs.map((e) => `<button type="button" class="trip-line" data-act="event" data-id="${esc(e.id)}">`
+    + `<span class="trip-line-em m3-emoji" aria-hidden="true">${iconsOf(e, frame.me).map(esc).join("")}</span>`
+    + `<span class="trip-line-t">${esc(e.title)}</span><span class="trip-line-d m3-body-s">${esc(lineDate(e))}</span></button>`).join("")}</div>`;
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function tripCard(t, open) {
+  const members = membersOf(t, frame.raw);
+  const theirs = tripIsTheirs(t, members, frame.me);
+  const idea = t.status === "idea";
+  const c = tripCounts(members), todos = tripTodos(t, members);
+  const n = tripLength(t), when = countdown(t, frame.today);
+  const sub = [theirs ? who(t.owner) : "", spanText(t.start, t.end), plural(n, "day", "days"), when, idea ? "idea" : ""].filter(Boolean).join(" · ");
+  const chips = [
+    c.transport ? ["flight", c.transport, plural(c.transport, "journey", "journeys")] : null,
+    c.stay ? ["hotel", c.stay, plural(c.stay, "stay", "stays")] : null,
+    c.things ? ["local_activity", c.things, plural(c.things, "thing to do", "things to do")] : null,
+    todos ? ["checklist", `${todos} to do`, plural(todos, "open task", "open tasks")] : null,
+  ].filter(Boolean);
+  const name = `${idea ? "❔ " : ""}${t.name}`;
+  const label = [name, sub, ...chips.map((x) => x[2]), open ? "hide what is inside" : "show what is inside"].join(", ");
+  const cls = ["trip", theirs ? "g-other grey" : "g-travel", idea ? "idea" : "", open ? "open" : ""].filter(Boolean).join(" ");
+  const top = `<button type="button" class="trip-top" data-act="trip" data-id="${esc(t.id)}" aria-expanded="${open}" aria-label="${esc(label)}">`
+    + `<span class="trip-head"><span class="trip-flag m3-emoji" aria-hidden="true">${esc(tripEmoji(t, members, frame.me))}</span>`
+    + `<span class="evc-t"><span class="evc-name m3-title-m">${esc(name)}</span><span class="m3-body-s">${esc(sub)}</span></span>`
+    + `${ms(open ? "expand_less" : "expand_more", "trip-chev")}</span>`
+    + (chips.length ? `<span class="trip-meta m3-label-m">${chips.map(([ic, v]) => `<span class="trip-chip">${ms(ic)}${esc(String(v))}</span>`).join("")}</span>` : "")
+    + `</button>`;
+  const inside = open
+    ? tripLines(members)
+      + `<button type="button" class="m3-btn m3-btn--small trip-open" data-act="trip-open" data-id="${esc(t.id)}">Open trip${ms("arrow_forward")}</button>`
+    : "";
+  return `<div class="${cls}" data-trip="${esc(t.id)}">${top}${inside}</div>`;
+}
+
+function suggestionCard(t) {
+  const want = new Set(t.proposed || []);
+  const evs = frame.raw.filter((e) => !e.deleted && want.has(e.id))
+    .sort((a, b) => (a.start !== b.start ? (a.start < b.start ? -1 : 1) : a.id < b.id ? -1 : 1));
+  const n = tripLength(t);
+  const sub = [spanText(t.start, t.end), plural(n, "day", "days")].join(" · ");
+  return `<div class="trip sug kave-raised" data-trip="${esc(t.id)}">`
+    + `<span class="sug-k m3-label-m">${ms("auto_awesome")}Suggested trip</span>`
+    + `<span class="trip-head"><span class="trip-flag m3-emoji" aria-hidden="true">${esc(tripEmoji(t, evs, frame.me))}</span>`
+    + `<span class="evc-t"><span class="evc-name m3-title-m">${esc(t.name)}</span><span class="m3-body-s">${esc(sub)}</span></span></span>`
+    + tripLines(evs)
+    + `<div class="sug-acts"><button type="button" class="m3-btn m3-btn--text m3-btn--small" data-act="trip-no" data-id="${esc(t.id)}">Not a trip</button>`
+    + `<button type="button" class="m3-btn m3-btn--filled m3-btn--small" data-act="trip-yes" data-id="${esc(t.id)}">Make it a trip</button></div></div>`;
+}
+
+const itemHtml = (x) => (x.kind === "trip" ? tripCard(x.trip, x.trip.id === openTrip)
+  : x.kind === "suggestion" ? suggestionCard(x.trip) : card(x.e, x.e.start));
+
 function yearRow(ym, lws) {
-  const evs = yearEvents(frame.all, ym);
-  const body = lws.filter((x) => x.start.slice(0, 7) === ym).map(lwCard).join("") + evs.map((e) => card(e, e.start)).join("");
+  const items = yearItems(frame.all, ym, frame.trips);
+  const body = lws.filter((x) => x.start.slice(0, 7) === ym).map(lwCard).join("") + items.map(itemHtml).join("");
   const cls = ["ag", ym === todayMonth() ? "today" : "", ym === S.sel.slice(0, 7) ? "sel" : "", body ? "" : "empty", ym < todayMonth() ? "past" : ""]
     .filter(Boolean).join(" ");
   const note = body ? "" : '<span class="ag-note m3-body-s">Nothing planned yet</span>';
@@ -355,7 +437,7 @@ export function yearHtml() {
   rowCache = null;
   frame = buildFrame();
   ensureYears();
-  const lws = freeLongWeekends(longWeekends(frame.range.min, frame.range.max), ctx.data.events(), frame.me, frame.today);
+  const lws = freeLongWeekends(longWeekends(frame.range.min, frame.range.max), ctx.data.events(), frame.me, frame.today, frame.trips);
   return `<div class="cal"><div class="lc" data-live>${yearStripInner()}</div><div class="cal-agenda">${yearAgenda(lws)}</div></div>`;
 }
 
@@ -837,6 +919,10 @@ function onClick(e) {
     /* a long weekend's add: the new-event form starts on its first day and ends on its last */
     else if (a === "lw-add") ctx.add(b.dataset.start, b.dataset.end);
     else if (a === "day") openLevel({ kind: "day", d: b.dataset.d });
+    else if (a === "trip") toggleTrip(b.dataset.id);
+    /* the trip page is the "trip" level (registered with the trip page) */
+    else if (a === "trip-open") openLevel({ kind: "trip", id: b.dataset.id });
+    else if (a === "trip-yes" || a === "trip-no") answer(b.dataset.id, a === "trip-yes");
     else if (a === "event") {
       e.stopPropagation();
       /* the card grows into the event sheet (container transform) */
@@ -846,6 +932,51 @@ function onClick(e) {
     else return;
   }
   e.preventDefault();
+}
+
+/* One trip card open at a time: the cards change in place (both months'
+   copies of a trip across New Year), the rows are measured again and the
+   box takes the new height; nothing else redraws. */
+function toggleTrip(id) {
+  const was = openTrip;
+  openTrip = openTrip === id ? null : id;
+  const mn = view();
+  for (const el of mn ? [...mn.querySelectorAll(".trip[data-trip]:not(.sug)")] : []) {
+    const tid = el.dataset.trip;
+    if (tid !== id && tid !== was) continue;
+    const t = frame.trips.find((x) => x.id === tid);
+    if (!t) continue;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = tripCard(t, tid === openTrip);
+    const fresh = tpl.content.firstElementChild;
+    el.replaceWith(fresh);
+    if (tid === id) { const top = fresh.querySelector(".trip-top"); if (top) top.focus({ preventScroll: true }); }
+  }
+  rowCache = null;
+  syncBox();
+}
+
+/* A suggestion answered here (Insights answers it the same way): the queue
+   shows the result at once, the sync follows. */
+function answer(id, yes) {
+  const t = frame.trips.find((x) => x.id === id);
+  if (!t) return;
+  try {
+    answerSuggestion(ctx.data, t, yes, { me: frame.me, now: new Date() });
+    if (yes) snack("Made a trip");
+  } catch (err) { snack(String(err.message || err)); }
+}
+
+/* Test seam: one Year month row's HTML from a fixture frame ({all, trips, me,
+   today, lws?}); `open` is the trip shown open. The module's own frame and
+   state are put back afterwards. */
+export function yearRowHtml(ym, f, open = null) {
+  const keep = { frame, sel: S.sel, openTrip };
+  frame = { order: DAY_PRIORITY, raw: f.all, grey: (e) => isTheirs(e, f.me), ...f };
+  if (!S.sel) S.sel = f.today;
+  openTrip = open;
+  try { return yearRow(ym, f.lws || []); }
+  finally { frame = keep.frame; S.sel = keep.sel; openTrip = keep.openTrip; }
 }
 
 /* One day's events for the Day popup: every event on the day at this detail

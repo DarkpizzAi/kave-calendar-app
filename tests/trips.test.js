@@ -117,3 +117,48 @@ test("trips: claimOnCreate skips events in another live trip", withPlaces(() => 
   const got = T.claimOnCreate(london, [...events, taken, ev("out", { start: "2026-12-20" })]);
   eq(got.map((e) => e.id).sort(), ["a1", "a2", "f1", "s1"]);
 }));
+
+// ---- trip-actions (ruling R3): one path to answer a suggestion ----
+const actions = await import("../js/trip-actions.js").catch(() => ({}));
+const act = (n) => { if (typeof actions[n] !== "function") throw new Error(`trip-actions.js has no ${n}()`); return actions[n]; };
+function fakeData(trips, events) {
+  const calls = [];
+  return {
+    calls, trips: () => trips, events: () => events,
+    saveAll(p) { calls.push(["saveAll", p]); return { trips: p.trips.map((x) => x[1]), events: p.events.map((x) => x[1]) }; },
+    saveTrip(prev, next) { calls.push(["saveTrip", prev, next]); return next; },
+  };
+}
+
+test("trip-actions: pairsFor pairs each write with the current record, null when new", () => {
+  const { london, events } = fixture();
+  const data = fakeData([london], events);
+  const w = T.acceptWrites(london, events, me, now);
+  const p = act("pairsFor")({ ...w, events: [...w.events, ev("brand-new", {})] }, data);
+  ok(p.trips[0][0] === london, "trip prev is the stored trip");
+  eq(p.events.map(([prev, next]) => [prev && prev.id, next.id]), [["f1", "f1"], ["s1", "s1"], ["a1", "a1"], ["a2", "a2"], [null, "brand-new"]]);
+  const fresh = T.newTrip({ name: "New", start: "2026-12-20" }, { me, now });
+  eq(act("pairsFor")({ trip: fresh, events: [] }, data).trips[0][0], null, "a new trip has no prev");
+});
+
+test("trip-actions: yes saves the trip and its proposed events in one saveAll, skipping one already in another live trip", () => {
+  const { london, porto, events } = fixture();
+  const sug = { ...london, state: "suggested", proposed: ["f1", "s1", "a1", "a2", "hop"] };
+  const data = fakeData([sug, porto], events);
+  act("answerSuggestion")(data, sug, true, { me, now });
+  eq(data.calls.length, 1); eq(data.calls[0][0], "saveAll");
+  const p = data.calls[0][1];
+  eq(p.trips.map(([, n]) => [n.id, n.state]), [[london.id, "trip"]]);
+  eq(p.events.map(([, n]) => n.id), ["f1", "s1", "a1", "a2"], "hop is Porto's: left untouched");
+  ok(p.events.every(([prev, n]) => prev && prev.id === n.id && n.trip === london.id));
+});
+
+test("trip-actions: no declines through saveTrip, events untouched", () => {
+  const { london, events } = fixture();
+  const sug = { ...london, state: "suggested" };
+  const data = fakeData([sug], events);
+  const out = act("answerSuggestion")(data, sug, false, { me, now });
+  eq(data.calls.map((c) => c[0]), ["saveTrip"]);
+  ok(data.calls[0][1] === sug, "prev is the stored record");
+  eq(out.state, "declined");
+});

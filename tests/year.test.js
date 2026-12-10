@@ -398,3 +398,130 @@ test("withYear stores the switch only when it differs from the category default"
   eq(withYear({ category: { type: "hike" } }, false).year, false, "hike (on by default) switched off");
   ok(!("year" in withYear({ category: { type: "hike" }, year: false }, true)), "back to the default (on) drops the key");
 });
+
+// ---- trips in Year (Task 3). Neutral data: the 2026 London and Porto shapes. ----
+const tripModel = await import("../js/trip-model.js");
+const trip3 = (id, o) => ({ id, name: "London", stops: [{ city: "london", country: "GB" }], start: "2026-12-11", end: "2026-12-14",
+  status: "booked", state: "trip", who: ["isa"], owner: "isa", proposed: [], removed: [], checklist: [], links: [], notes: "",
+  source: { kind: "app" }, deleted: false, ...o });
+function decFixture() {
+  const london = trip3("tr_aaaaaaaa");
+  const porto = trip3("tr_bbbbbbbb", { name: "Porto", stops: [{ city: "porto", country: "PT" }], start: "2026-12-14", end: "2026-12-27" });
+  const events = [
+    yev("gig", "2026-12-05", "live-music", { owner: "isa" }),
+    yev("f1", "2026-12-11", "transport", { city: "london", owner: "isa", trip: london.id }),
+    yev("s1", "2026-12-11", "accommodation", { end: "2026-12-14", city: "london", owner: "isa", trip: london.id }),
+    yev("a1", "2026-12-12", "live-music", { city: "london", owner: "isa", trip: london.id }),
+    yev("hop", "2026-12-14", "transport", { city: "porto", owner: "isa", trip: porto.id }),
+    yev("home", "2026-12-27", "transport", { city: "barcelona", owner: "isa", trip: porto.id }),
+  ];
+  return { london, porto, events };
+}
+const ids = (list) => list.map((e) => e.id).sort();
+
+test("trips in Year: an accepted trip's members leave yearEvents; no trips, nothing changes", () => {
+  const { london, porto, events } = decFixture();
+  eq(ids(cm("yearEvents")(events, "2026-12", [london])), ["gig", "home", "hop"], "none of London's members");
+  eq(ids(cm("yearEvents")(events, "2026-12", [london, porto])), ["gig"], "both trips accepted");
+  eq(ids(cm("yearEvents")(events, "2026-12", [])), ids(events), "no trips: every event");
+  eq(ids(cm("yearEvents")(events, "2026-12")), ids(events), "the old two-argument call");
+});
+
+test("Review Focus 1: an event whose trip is missing, deleted or declined stays in yearEvents", () => {
+  const { london, events } = decFixture();
+  const lost = events.map((e) => (e.trip === london.id ? { ...e, trip: "tr_00000000" } : e));
+  eq(ids(cm("yearEvents")(lost, "2026-12", [london])).length, 6, "missing trip: the London events stay");
+  eq(ids(cm("yearEvents")(events, "2026-12", [{ ...london, deleted: true }])).length, 6, "deleted trip");
+  eq(ids(cm("yearEvents")(events, "2026-12", [{ ...london, state: "declined" }])).length, 6, "declined trip");
+});
+
+test("trips in Year: a suggested trip's proposed events stay until it is accepted", () => {
+  const { porto, events } = decFixture();
+  const loose = events.map((e) => ({ ...e, trip: null }));
+  const sug = { ...porto, state: "suggested", proposed: ["hop", "home"], source: { kind: "sweep" } };
+  eq(ids(cm("yearEvents")(loose, "2026-12", [sug])), ids(loose), "nothing leaves before a yes");
+  const acc = tripModel.acceptWrites(sug, loose, "isa", new Date("2026-12-01T10:00:00Z"));
+  const after = loose.map((e) => acc.events.find((x) => x.id === e.id) || e);
+  ok(!ids(cm("yearEvents")(after, "2026-12", [acc.trip])).includes("hop"), "after the yes the flight leaves");
+});
+
+test("monthEmojis: December 2026 with London and Porto accepted starts with their flags", () => {
+  const { london, porto, events } = decFixture();
+  const got = cm("monthEmojis")(events, "2026-12", { me: "isa", max: 4, trips: [london, porto] });
+  eq(got.slice(0, 2).map((x) => x.emo), ["🇬🇧", "🇵🇹"]);
+  eq(got.slice(0, 2).map((x) => x.grey), [false, false]);
+  eq(cm("monthEmojis")(events, "2026-12", { me: "isa", max: 4 }).length > 0, true, "no trips option: as before");
+});
+
+test("Review Focus 4: the other person's trip is greyed and leaves the reader's long weekend free", () => {
+  const away = trip3("tr_cccccccc", { name: "Paris", stops: [{ city: "paris", country: "FR" }], start: "2027-05-14", end: "2027-05-17", who: ["hugo"], owner: "hugo" });
+  const evs = [
+    yev("hf", "2027-05-14", "transport", { city: "paris", owner: "hugo", trip: away.id }),
+    yev("hs", "2027-05-14", "accommodation", { end: "2027-05-17", city: "paris", owner: "hugo", trip: away.id }),
+  ];
+  const emos = cm("monthEmojis")(evs, "2027-05", { me: "isa", max: 4, trips: [away] });
+  eq(emos[0], { emo: "🇫🇷", grey: true }, "greyed flag");
+  ok(lwFind(lwFn("freeLongWeekends")(lwAll(), evs, "isa", "2027-01-01", [away]), "2027-05-15"), "still free for Isa");
+  ok(!lwFind(lwFn("freeLongWeekends")(lwAll(), evs, "hugo", "2027-01-01", [away]), "2027-05-15"), "gone for Hugo");
+  const mine = trip3("tr_dddddddd", { name: "Paris", stops: [{ city: "paris", country: "FR" }], start: "2027-05-16", end: "2027-05-16", status: "idea" });
+  ok(!lwFind(lwFn("freeLongWeekends")(lwAll(), [], "isa", "2027-01-01", [mine]), "2027-05-15"), "a trip of Isa's with nothing booked takes it");
+  ok(lwFind(lwFn("freeLongWeekends")(lwAll(), [], "isa", "2027-01-01", [{ ...mine, state: "declined" }]), "2027-05-15"), "a declined one does not");
+  ok(lwFind(lwFn("freeLongWeekends")(lwAll(), [], "isa", "2027-01-01"), "2027-05-15"), "the old four-argument call");
+});
+
+test("Review Focus 2: a trip from 27 Dec to 3 Jan is a card in both months, its members in neither", () => {
+  const ny = trip3("tr_eeeeeeee", { name: "Porto", stops: [{ city: "porto", country: "PT" }], start: "2026-12-27", end: "2027-01-03" });
+  const evs = [
+    yev("out", "2026-12-27", "transport", { city: "porto", owner: "isa", trip: ny.id }),
+    yev("stay", "2026-12-27", "accommodation", { end: "2027-01-03", city: "porto", owner: "isa", trip: ny.id }),
+    yev("back", "2027-01-03", "transport", { city: "barcelona", owner: "isa", trip: ny.id }),
+  ];
+  for (const ym of ["2026-12", "2027-01"]) {
+    const items = cm("yearItems")(evs, ym, [ny]);
+    eq(items.map((x) => [x.kind, x.trip ? x.trip.id : x.e.id]), [["trip", ny.id]], ym);
+  }
+});
+
+test("yearItems: December 2026 holds two trip cards, no booking cards, in start order with the other events", () => {
+  const { london, porto, events } = decFixture();
+  const items = cm("yearItems")(events, "2026-12", [london, porto]);
+  eq(items.map((x) => [x.kind, x.trip ? x.trip.name : x.e.id]), [["event", "gig"], ["trip", "London"], ["trip", "Porto"]]);
+  const sug = { ...porto, state: "suggested", proposed: ["hop", "home"] };
+  const loose = events.map((e) => (e.trip === porto.id ? { ...e, trip: null } : e));
+  eq(cm("yearItems")(loose, "2026-12", [london, sug]).map((x) => x.kind), ["event", "trip", "suggestion", "event", "event"],
+    "a suggestion sits beside its still-visible events");
+  eq(cm("yearItems")(loose, "2027-01", [sug]), [], "a suggestion shows at its start month only");
+});
+
+// The Year agenda's rendering, from a fixture (no hub data: neutral shapes).
+const calendar = await import("../js/calendar.js").catch((e) => ({ __err: e }));
+test("Year agenda HTML: December 2026 with London and Porto accepted draws two trip cards and no booking cards", () => {
+  if (typeof calendar.yearRowHtml !== "function") throw new Error("calendar.js has no yearRowHtml() " + (calendar.__err ? calendar.__err.message : ""));
+  const { london, porto, events } = decFixture();
+  const html = calendar.yearRowHtml("2026-12", { all: events, trips: [london, porto], me: "isa", today: "2026-12-10" });
+  const box = document.createElement("div");
+  box.innerHTML = html;
+  eq(box.querySelectorAll(".trip").length, 2, "two trip cards");
+  eq([...box.querySelectorAll('[data-act="event"]')].map((b) => b.dataset.id), ["gig"], "only the loose event is a card");
+  eq([...box.querySelectorAll('[data-act="trip"]')].map((b) => b.dataset.id), [london.id, porto.id]);
+  ok(box.textContent.includes("London") && box.textContent.includes("11 - 14 Dec"), "name and dates");
+  const named = calendar.yearRowHtml("2026-12", { all: events, trips: [{ ...london, name: "<img src=x onerror=alert(1)>" }], me: "isa", today: "2026-12-10" });
+  ok(!named.includes("<img"), "a trip name is escaped");
+});
+
+test("Year agenda HTML: a suggestion lists its events with the two answers; an open trip lists its members", () => {
+  if (typeof calendar.yearRowHtml !== "function") throw new Error("calendar.js has no yearRowHtml()");
+  const { london, porto, events } = decFixture();
+  const loose = events.map((e) => (e.trip === porto.id ? { ...e, trip: null } : e));
+  const sug = { ...porto, state: "suggested", proposed: ["hop", "home"] };
+  const box = document.createElement("div");
+  box.innerHTML = calendar.yearRowHtml("2026-12", { all: loose, trips: [london, sug], me: "isa", today: "2026-12-10" }, london.id);
+  const s = box.querySelector(".trip.sug");
+  ok(s && s.textContent.includes("Suggested trip"), "the suggestion card");
+  eq([...s.querySelectorAll("button")].map((b) => [b.dataset.act, b.textContent.trim()]).filter((x) => x[0] !== "event"),
+    [["trip-no", "Not a trip"], ["trip-yes", "Make it a trip"]]);
+  eq([...s.querySelectorAll('[data-act="event"]')].map((b) => b.dataset.id), ["hop", "home"], "its events listed");
+  const open = box.querySelector(`.trip.open`);
+  eq([...open.querySelectorAll('[data-act="event"]')].map((b) => b.dataset.id), ["f1", "s1", "a1"], "London opened lists its members");
+  ok(open.querySelector('[data-act="trip-open"]').textContent.includes("Open trip"));
+});

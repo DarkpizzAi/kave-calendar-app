@@ -8,6 +8,7 @@ import { CATEGORIES, iconFor, activitiesOf, showsInYear } from "./icons.js";
 import { applyDetail } from "./filter.js";
 import { statusOf } from "./model.js";
 import { AWAY, tripFlag, isHomeward } from "./places.js";
+import { tripOf, tripsInMonth, membersOf, tripEmoji, isLive } from "./trip-model.js";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -420,12 +421,42 @@ export function touchesMonth(e, ym) {
   return e.start <= `${ym}-31` && end >= `${ym}-01`;
 }
 
+/* A trip's months, as text: its first to its last, both included. */
+const tripTouches = (t, ym) => t.start.slice(0, 7) <= ym && ym <= t.end.slice(0, 7);
+
 /* The events the Year tab lists for one month: the ones the Year view shows,
-   not cancelled or deleted, that touch the month, earliest first. */
-export function yearEvents(events, ym) {
+   not cancelled or deleted, that touch the month, earliest first. An event in
+   an accepted trip that touches the month is left out: the trip's card stands
+   in for it. An event whose trip is missing, deleted, declined or only
+   suggested stays (tripOf is null), so nothing vanishes before a yes. */
+export function yearEvents(events, ym, trips = []) {
+  const inCard = (e) => { const t = trips.length ? tripOf(e, trips) : null; return !!t && tripTouches(t, ym); };
   return events
-    .filter((e) => !e.deleted && e.status !== "cancelled" && showsInYear(e) && touchesMonth(e, ym))
+    .filter((e) => !e.deleted && e.status !== "cancelled" && showsInYear(e) && touchesMonth(e, ym) && !inCard(e))
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+}
+
+/* The other person's trip, for this reader: every member is theirs (a trip
+   with no members yet: the reader is not in its `who`). Greyed as their
+   events are, and it takes none of the reader's long weekends. */
+export function tripIsTheirs(trip, members, me) {
+  if (!me) return false;
+  if (members.length) return members.every((e) => e.owner !== me && e.owner !== "shared");
+  return !(trip.who || []).includes(me);
+}
+
+/* One Year month row's cards, after its long weekends: the accepted trips
+   (and ideas) that touch the month, the suggestions that start in it, and
+   the month's other Year events, all in start order (a trip before an event
+   on the same day). Each item is {kind: "trip"|"suggestion"|"event", start,
+   trip?, e?}. */
+export function yearItems(events, ym, trips = []) {
+  const out = tripsInMonth(trips, ym).map((t) => ({ kind: isLive(t) ? "trip" : "suggestion", start: t.start, trip: t }));
+  for (const e of yearEvents(events, ym, trips)) out.push({ kind: "event", start: e.start, e });
+  const rank = (x) => (x.kind === "event" ? 1 : 0);
+  const id = (x) => (x.trip ? x.trip.id : x.e.id);
+  return out.sort((a, b) => (a.start !== b.start ? (a.start < b.start ? -1 : 1)
+    : rank(a) !== rank(b) ? rank(a) - rank(b) : id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0));
 }
 
 /* One event's strip emoji: its trip flag if it has one, else the emoji of the
@@ -439,21 +470,31 @@ export function stripEmoji(e, viewer, a = activitiesOf(e)[0]) {
    the way home, ranked as the Grid ranks a day (mine and shared before the
    other person's, then the viewer's order), each as its emoji, with a
    duplicate emoji dropped and at most `max` kept (1 closed, 4 open). `grey`
-   marks the other person's event. */
-export function monthEmojis(events, ym, { me = null, order = DAY_PRIORITY, max = 4 } = {}) {
+   marks the other person's event. The month's accepted trips come first,
+   each as its flags (tripEmoji), earliest first; their members are not
+   counted again. Mine and shared still rank before the other person's: a
+   greyed trip of theirs follows my own events. */
+export function monthEmojis(events, ym, { me = null, order = DAY_PRIORITY, max = 4, trips = [] } = {}) {
   const span = order.length + 2;
-  const ranked = yearEvents(events, ym)
+  const tripRows = tripsInMonth(trips, ym).filter(isLive)
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
+    .map((t, i) => {
+      const members = membersOf(t, events);
+      const theirs = tripIsTheirs(t, members, me) ? 1 : 0;
+      return { emo: tripEmoji(t, members, me), theirs, key: theirs * span * 2 - span + i / 1000 };
+    });
+  const ranked = yearEvents(events, ym, trips)
     .filter((e) => !isHomeward(e))
     .map((e) => {
       const theirs = me && e.owner !== me && e.owner !== "shared" ? 1 : 0;
       const first = activitiesOf(e)[0] || { type: "none" };
       return { e, theirs, key: theirs * span * 2 + dayRank(first, e, e.start, order) + 1 };
-    })
-    .sort((a, b) => a.key - b.key);
+    });
+  const all = [...tripRows, ...ranked].sort((a, b) => a.key - b.key);
   const out = [];
   const seen = new Set();
-  for (const { e, theirs } of ranked) {
-    const emo = stripEmoji(e, me);
+  for (const { e, theirs, emo: tripEmo } of all) {
+    const emo = tripEmo || stripEmoji(e, me);
     if (seen.has(emo)) continue;
     seen.add(emo);
     out.push({ emo, grey: theirs === 1 });

@@ -12,6 +12,7 @@
 import { HOLIDAYS } from "./holidays.js";
 import { addDays, dayOfWeek, daysOf } from "./dates.js";
 import { showsInYear } from "./icons.js";
+import { isLive } from "./trip-model.js";
 
 // Runs are found this far beyond the asked range, so a run cut off at an edge
 // is never mistaken for a short one.
@@ -74,11 +75,15 @@ export function longWeekends(fromDay, toDay, holidays = HOLIDAYS) {
 
 // Drops the weekends that are over, and the ones a trip already takes: a live
 // event of this person's (or a shared one) that is shown in Year and lands on
-// the weekend. A cancelled or deleted event takes nothing.
-export function freeLongWeekends(list, events, me, today) {
+// the weekend. A cancelled or deleted event takes nothing. An accepted trip
+// (or trip idea) the reader is in (`who`) takes the weekends its days cover,
+// booked or not; the other person's trip takes none of the reader's.
+export function freeLongWeekends(list, events, me, today, trips = []) {
+  const mine = trips.filter((t) => isLive(t) && t.status !== "cancelled" && (t.who || []).includes(me));
   const taken = (x) => events.some((e) => e && !e.deleted && e.status !== "cancelled" && showsInYear(e)
     && (e.owner === me || e.owner === "shared")
-    && daysOf(e).some((d) => d >= x.start && d <= x.end));
+    && daysOf(e).some((d) => d >= x.start && d <= x.end))
+    || mine.some((t) => t.start <= x.end && t.end >= x.start);
   return list.filter((x) => x.end >= today && !taken(x));
 }
 
