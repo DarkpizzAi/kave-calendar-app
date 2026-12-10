@@ -13,7 +13,11 @@ import { store } from "./store.js";
 import { github } from "../github.js";
 import { mergeEvents } from "./merge.js";
 
-export const pathFor = (y) => `calendar/data/compass/events-${y}.json`;
+export const TRIPS_KEY = "trips";
+export const pathFor = (y) => y === TRIPS_KEY ? "calendar/data/compass/trips.json" : `calendar/data/compass/events-${y}.json`;
+/* trips.json keeps its list under `trips`; the local cache keeps every list under `events` */
+const listOf = (y, json) => (json && (y === TRIPS_KEY ? json.trips : json.events)) || [];
+const bodyFor = (y, list) => y === TRIPS_KEY ? { schema: 1, trips: list } : { schema: 1, year: Number(y), events: list };
 const isConflict = (e) => e && (e.gh === "conflict" || (e.gh === "http" && e.status === 422));
 
 /* ---------- state reporting (read-only for the engine) ----------
@@ -69,8 +73,8 @@ export function createSync({ gh, local }) {
       const r = await gh.getFile(pathFor(y), { etag: rec && rec.etag });
       if ((writes[y] || 0) !== gen) return local.getYear(y).events;
       if (r.notModified) return rec.events;
-      local.setYear(y, { events: r.json.events || [], sha: r.sha, etag: r.etag });
-      return r.json.events || [];
+      local.setYear(y, { events: listOf(y, r.json), sha: r.sha, etag: r.etag });
+      return listOf(y, r.json);
     } catch (e) {
       if (e && e.gh === "notFound") { local.setYear(y, { events: [], sha: null, etag: null }); return []; }
       throw e;
@@ -87,8 +91,8 @@ export function createSync({ gh, local }) {
     catch (e) { if (e && e.gh === "notFound") return null; throw e; }
     if ((writes[y] || 0) !== gen) return local.getYear(y).events;
     if (r.notModified) return rec.events;
-    local.setYear(y, { events: r.json.events || [], sha: r.sha, etag: r.etag });
-    return r.json.events || [];
+    local.setYear(y, { events: listOf(y, r.json), sha: r.sha, etag: r.etag });
+    return listOf(y, r.json);
   }
 
   async function flushYear(y) {
@@ -98,11 +102,11 @@ export function createSync({ gh, local }) {
       let remote = [], sha = null;
       try {
         const r = await gh.getFile(pathFor(y));
-        remote = r.json.events || []; sha = r.sha;
+        remote = listOf(y, r.json); sha = r.sha;
       } catch (e) { if (!(e && e.gh === "notFound")) throw e; }
       const merged = mergeEvents(remote, queued);
       try {
-        const out = await gh.putFile(pathFor(y), { schema: 1, year: Number(y), events: merged }, sha,
+        const out = await gh.putFile(pathFor(y), bodyFor(y, merged), sha,
           `compass: ${queued.length} event edit(s) in ${y} by ${store.state.settings.me || "?"}`);
         local.setYear(y, { events: merged, sha: out.sha, etag: null });
         writes[y] = (writes[y] || 0) + 1;

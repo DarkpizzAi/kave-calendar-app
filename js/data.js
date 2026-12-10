@@ -24,6 +24,14 @@ export function createData({ sync, local, now, me }) {
   }
   function refresh(y) { years[y] = view(y); }
 
+  /* Trips live beside the years, never inside `years`: events(), loadedYears()
+     and syncYears() must not see them. Same cache-plus-queue merge. */
+  const TRIPS = "trips";
+  let tripList = [];
+  const refreshTrips = () => { tripList = view(TRIPS).filter((t) => !t.deleted); };
+  let tripFlight = null;
+  const withTrips = (ys) => [...new Set([...ys, TRIPS])];
+
   function requireMe() {
     const who = me();
     if (!PEOPLE.includes(who)) throw new Error("choose who you are in Settings first");
@@ -33,6 +41,15 @@ export function createData({ sync, local, now, me }) {
   return {
     subscribe: (fn) => listeners.push(fn),
     events: () => collectYears(years),
+    trips: () => tripList,
+    ensureTrips() {
+      if (tripFlight) return tripFlight;
+      refreshTrips(); notify();
+      const p = (async () => {
+        try { await sync.loadYear(TRIPS); } finally { refreshTrips(); notify(); }
+      })().finally(() => { tripFlight = null; });
+      return (tripFlight = p);
+    },
     loadedYears: () => Object.keys(years).sort(),
     /* one load per year at a time: a second ask shares the first */
     ensureYear(y) {
@@ -47,8 +64,8 @@ export function createData({ sync, local, now, me }) {
        (an empty one an earlier run cached) is not worth a request */
     syncYears: () => Object.keys(years).filter((y) => years[y].length || (local.getYear(y) || {}).sha).sort(),
     async sync(ys = Object.keys(years), opts = {}) {
-      const r = await sync.syncNow(ys, opts);
-      ys.forEach(refresh);
+      const r = await sync.syncNow(withTrips(ys), opts);
+      ys.forEach(refresh); refreshTrips();
       notify();
       return r;
     },
@@ -97,21 +114,47 @@ export function createData({ sync, local, now, me }) {
       const stamped = touch(next, who, now());
       for (const w of writesFor(prev, stamped)) { local.enqueue(w.year, w.record); refresh(w.year); }
       notify();
-      sync.syncNow(Object.keys(years)).then(() => { Object.keys(years).forEach(refresh); notify(); });
+      sync.syncNow(withTrips(Object.keys(years))).then(() => { Object.keys(years).forEach(refresh); notify(); });
       return stamped;
+    },
+    saveTrip(prev, next) {
+      return this.saveAll({ trips: [[prev, next]], events: [] }).trips[0];
+    },
+    /* One write for a trip and its members (accept, merge, delete): every
+       record is queued before the one notify, so the views show the whole
+       change from the queue at once, and one sync follows. */
+    saveAll({ trips = [], events = [] } = {}) {
+      const who = requireMe();
+      for (const [prev, next] of [...trips, ...events]) {
+        if (!next || !next.id || (prev !== null && !prev)) throw new Error("this record is no longer here");
+      }
+      const outTrips = [], outEvents = [], touched = new Set();
+      for (const [, next] of trips) {
+        const stamped = touch(next, who, now());
+        local.enqueue(TRIPS, stamped); outTrips.push(stamped);
+      }
+      for (const [prev, next] of events) {
+        const stamped = touch(next, who, now());
+        for (const w of writesFor(prev, stamped)) { local.enqueue(w.year, w.record); touched.add(w.year); }
+        outEvents.push(stamped);
+      }
+      touched.forEach(refresh); refreshTrips();
+      notify();
+      sync.syncNow(withTrips(Object.keys(years))).then(() => { Object.keys(years).forEach(refresh); refreshTrips(); notify(); });
+      return { trips: outTrips, events: outEvents };
     },
     remove(e) {
       const who = requireMe();
       const gone = markDeleted(e, who, now());
       local.enqueue(gone.start.slice(0, 4), gone); refresh(gone.start.slice(0, 4)); notify();
-      sync.syncNow(Object.keys(years));
+      sync.syncNow(withTrips(Object.keys(years)));
       return gone;
     },
     undoRemove(gone) {
       const who = requireMe();
       const back = restore(gone, who, now());
       local.enqueue(back.start.slice(0, 4), back); refresh(back.start.slice(0, 4)); notify();
-      sync.syncNow(Object.keys(years));
+      sync.syncNow(withTrips(Object.keys(years)));
       return back;
     },
   };
@@ -131,5 +174,8 @@ export async function appData() {
     sync: createSync({ gh: github, local }), local,
     now: () => new Date(), me: () => store.state.settings.me,
   });
+  /* trips: the phone's copy at once, the network after; offline or no token
+     leaves the cache showing, as for the years */
+  instance.ensureTrips().catch(() => {});
   return instance;
 }

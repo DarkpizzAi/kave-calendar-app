@@ -138,3 +138,51 @@ test("probeToken: a token that reaches neither file fails as not found", async (
   const r = await probeToken("t", probeGh({}), 2026);
   eq([r.ok, r.error.gh], [false, "notFound"]);
 });
+
+/* ---- trips.json beside the year files ---- */
+const trip = (id, at, extra = {}) => ({ id, name: "Trip " + id, stops: [], start: "2026-06-01", end: "2026-06-05",
+  status: "planned", state: "trip", who: ["isa"], owner: "isa", proposed: [], removed: [], checklist: [], links: [], notes: "",
+  source: { kind: "app" }, updated: { at, by: "isa" }, deleted: false, ...extra });
+
+test("trips: pathFor('trips') is trips.json", () => {
+  eq(pathFor("trips"), "calendar/data/compass/trips.json");
+  eq(pathFor("2026"), "calendar/data/compass/events-2026.json");
+});
+test("trips: loadYear('trips') reads json.trips and caches it", async () => {
+  const gh = fakeGh({ [pathFor("trips")]: { json: { schema: 1, trips: [trip("tr_00000001", "1")] }, sha: "t1", etag: "te1" } });
+  const local = createLocal(memStorage());
+  eq((await createSync({ gh, local }).loadYear("trips")).map((t) => t.id), ["tr_00000001"]);
+  eq(local.getYear("trips").sha, "t1");
+});
+test("trips: a flush of the trips queue PUTs {schema, trips} and merges the remote", async () => {
+  const gh = fakeGh({ [pathFor("trips")]: { json: { schema: 1, trips: [trip("tr_00000002", "1")] }, sha: "t1", etag: "te1" } });
+  const local = createLocal(memStorage());
+  local.enqueue("trips", trip("tr_00000001", "2"));
+  await createSync({ gh, local }).flushYear("trips");
+  const body = gh.files[pathFor("trips")].json;
+  eq(body.schema, 1);
+  eq(body.trips.map((t) => t.id), ["tr_00000001", "tr_00000002"]);
+  ok(!("events" in body) && !("year" in body), "no events or year key in trips.json");
+  eq(local.pendingYears(), []);
+});
+test("trips: a missing trips.json is created by the first flush", async () => {
+  const gh = fakeGh({});
+  const local = createLocal(memStorage());
+  local.enqueue("trips", trip("tr_00000001", "2"));
+  await createSync({ gh, local }).flushYear("trips");
+  eq(gh.files[pathFor("trips")].json.trips.length, 1);
+});
+test("trips: year files still write {schema, year, events}", async () => {
+  const gh = fakeGh({});
+  const local = createLocal(memStorage());
+  local.enqueue("2026", ev("a", "1"));
+  await createSync({ gh, local }).flushYear("2026");
+  const body = gh.files[pathFor("2026")].json;
+  eq([body.year, body.events.length, "trips" in body], [2026, 1, false]);
+});
+test("trips: cachedYears never lists trips", () => {
+  const local = createLocal(memStorage());
+  local.setYear("trips", { events: [], sha: "s", etag: "e" });
+  local.setYear("2026", { events: [], sha: "s", etag: "e" });
+  eq(local.cachedYears(), ["2026"]);
+});

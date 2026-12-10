@@ -92,3 +92,79 @@ test("review I3: a save with no event id is refused (the event vanished under th
   await throws(() => data.save(undefined, { title: "x", start: "2026-10-01" }));
   eq(local.pendingYears(), []);
 });
+
+/* ---- trips ---- */
+const tr = (id, extra = {}) => ({ id, name: "Trip " + id, stops: [], start: "2026-12-27", end: "2027-01-03", status: "planned",
+  state: "suggested", who: ["isa"], owner: "isa", proposed: [], removed: [], checklist: [], links: [], notes: "",
+  source: { kind: "sweep" }, updated: { at: "2026-01-01T00:00:00.000Z", by: "isa" }, deleted: false, ...extra });
+
+test("trips: saveAll queues the trip and two events in two years before any network call, and shows them at once", () => {
+  const { local, data } = setup();
+  const t = tr("tr_00000001");
+  const a = base("a", "2026-12-28"), b = base("b", "2027-01-02");
+  const out = data.saveAll({ trips: [[null, { ...t, state: "trip" }]], events: [[null, a], [null, b]] });
+  eq(local.pendingYears(), ["2026", "2027", "trips"]);
+  eq(data.trips().map((x) => [x.id, x.state]), [["tr_00000001", "trip"]]);
+  eq(data.events().map((e) => e.id).sort(), ["a", "b"]);
+  eq([out.trips.length, out.events.length], [1, 2]);
+  ok(out.trips[0].updated.by === "isa" && out.events[0].updated.at > "2026-09", "stamped");
+});
+test("trips: saveAll notifies once and syncs once, with trips in the list", () => {
+  const local = createLocal(memStorage());
+  const calls = [];
+  const sync = { async loadYear() {}, async syncNow(ys) { calls.push(ys); return { ok: true }; } };
+  const data = createData({ sync, local, now: () => new Date(), me: () => "isa" });
+  let n = 0; data.subscribe(() => n++);
+  data.saveAll({ trips: [[null, tr("tr_00000001")]], events: [[null, base("a", "2026-12-28")]] });
+  eq(n, 1);
+  eq(calls.length, 1);
+  ok(calls[0].includes("trips"));
+});
+test("trips: saveAll refuses without who am I, and queues nothing", async () => {
+  const { local, data } = setup("");
+  await throws(() => data.saveAll({ trips: [[null, tr("tr_00000001")]], events: [] }));
+  eq(local.pendingYears(), []);
+});
+test("trips: saveAll moves an event across years like save", () => {
+  const { local, data } = setup();
+  const a = data.save(null, base("a", "2026-12-30"));
+  data.saveAll({ trips: [], events: [[a, { ...a, start: "2027-01-02" }]] });
+  eq(data.events().map((e) => e.start), ["2027-01-02"]);
+  eq(local.pendingYears(), ["2026", "2027"]);
+});
+test("trips: events() never contains a trip, and trips are not a loaded year", () => {
+  const { data } = setup();
+  data.saveTrip(null, tr("tr_00000001"));
+  data.save(null, base("a", "2026-10-01"));
+  eq(data.events().map((e) => e.id), ["a"]);
+  eq(data.loadedYears(), ["2026"]);
+  eq(data.syncYears().includes("trips"), false);
+});
+test("trips: saveTrip stamps, and a deleted trip is left out of trips()", () => {
+  const { data } = setup();
+  const t = data.saveTrip(null, tr("tr_00000001"));
+  eq(t.updated.by, "isa");
+  data.saveTrip(t, { ...t, deleted: true });
+  eq(data.trips(), []);
+});
+test("trips: ensureTrips loads the cache first and the network after; sync() also loads trips", async () => {
+  const local = createLocal(memStorage());
+  local.setYear("trips", { events: [tr("tr_00000009")], sha: "s", etag: "e" });
+  const loads = [];
+  const sync = { async loadYear(y) { loads.push(y); }, async syncNow() { return { ok: true }; } };
+  const data = createData({ sync, local, now: () => new Date(), me: () => "isa" });
+  const p = data.ensureTrips();
+  eq(data.trips().map((x) => x.id), ["tr_00000009"], "cache at once");
+  await p;
+  eq(loads, ["trips"]);
+});
+test("trips: a trips.json round trip through the real sync", async () => {
+  const gh = fakeGh({});
+  const local = createLocal(memStorage());
+  const data = createData({ sync: createSync({ gh, local }), local, now: () => new Date(), me: () => "isa" });
+  data.saveTrip(null, tr("tr_00000001"));
+  await data.sync([]);
+  eq(gh.files["calendar/data/compass/trips.json"].json.trips.map((x) => x.id), ["tr_00000001"]);
+  eq(local.pendingYears(), []);
+  eq(data.trips().length, 1);
+});
