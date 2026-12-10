@@ -31,6 +31,8 @@ export function createData({ sync, local, now, me }) {
   const refreshTrips = () => { tripList = view(TRIPS).filter((t) => !t.deleted); };
   let tripFlight = null;
   const withTrips = (ys) => [...new Set([...ys, TRIPS])];
+  /* after any save's sync: the years and the trips it may have pulled */
+  const afterSync = () => { Object.keys(years).forEach(refresh); refreshTrips(); notify(); };
 
   function requireMe() {
     const who = me();
@@ -114,7 +116,7 @@ export function createData({ sync, local, now, me }) {
       const stamped = touch(next, who, now());
       for (const w of writesFor(prev, stamped)) { local.enqueue(w.year, w.record); refresh(w.year); }
       notify();
-      sync.syncNow(withTrips(Object.keys(years))).then(() => { Object.keys(years).forEach(refresh); notify(); });
+      sync.syncNow(withTrips(Object.keys(years))).then(afterSync);
       return stamped;
     },
     saveTrip(prev, next) {
@@ -140,21 +142,21 @@ export function createData({ sync, local, now, me }) {
       }
       touched.forEach(refresh); refreshTrips();
       notify();
-      sync.syncNow(withTrips(Object.keys(years))).then(() => { Object.keys(years).forEach(refresh); refreshTrips(); notify(); });
+      sync.syncNow(withTrips(Object.keys(years))).then(afterSync);
       return { trips: outTrips, events: outEvents };
     },
     remove(e) {
       const who = requireMe();
       const gone = markDeleted(e, who, now());
       local.enqueue(gone.start.slice(0, 4), gone); refresh(gone.start.slice(0, 4)); notify();
-      sync.syncNow(withTrips(Object.keys(years)));
+      sync.syncNow(withTrips(Object.keys(years))).then(afterSync);
       return gone;
     },
     undoRemove(gone) {
       const who = requireMe();
       const back = restore(gone, who, now());
       local.enqueue(back.start.slice(0, 4), back); refresh(back.start.slice(0, 4)); notify();
-      sync.syncNow(withTrips(Object.keys(years)));
+      sync.syncNow(withTrips(Object.keys(years))).then(afterSync);
       return back;
     },
   };

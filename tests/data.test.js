@@ -168,3 +168,22 @@ test("trips: a trips.json round trip through the real sync", async () => {
   eq(local.pendingYears(), []);
   eq(data.trips().length, 1);
 });
+
+test("trips: the sync after save, remove and undoRemove also refreshes the trips list", async () => {
+  for (const step of ["save", "remove", "undoRemove"]) {
+    const local = createLocal(memStorage());
+    let pull = false;
+    const sync = { async loadYear() {}, async syncNow() { if (pull) local.setYear("trips", { events: [tr("tr_0000000" + step.length)], sha: "s", etag: "e" }); return { ok: true }; } };
+    const data = createData({ sync, local, now: () => new Date(), me: () => "isa" });
+    const a = data.save(null, base("a", "2026-10-01"));
+    await Promise.resolve(); await Promise.resolve();
+    let gone = null;
+    if (step === "undoRemove") gone = data.remove(a);
+    pull = true;
+    if (step === "save") data.save(a, { ...a, title: "b" });
+    else if (step === "remove") data.remove(a);
+    else data.undoRemove(gone);
+    await new Promise((r) => setTimeout(r, 0));
+    eq(data.trips().map((x) => x.id), ["tr_0000000" + step.length], step);
+  }
+});
