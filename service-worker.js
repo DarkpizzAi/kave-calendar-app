@@ -11,7 +11,7 @@
    so the teardown has to live here to be able to break out of a stale shell.
 */
 
-const VERSION = "v2.22";
+const VERSION = "v2.23";
 const CACHE = `kave-compass-${VERSION}`;
 
 /* The phone's ticket files (CACHE_NAME in js/tickets.js). Not versioned: a
@@ -75,6 +75,9 @@ const SHELL = [
   "js/chrome-icons.js",
   "js/calendar.js",
   "js/view-insights.js",
+  "js/trip-model.js",
+  "js/trip-actions.js",
+  "js/view-trip.js",
   "js/view-roadmap.js",
   "js/pickers.js",
   "js/search.js",

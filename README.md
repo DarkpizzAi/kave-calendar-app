@@ -62,6 +62,13 @@ What Compass is the source of truth for is everything the bank cannot know:
 events, trips and their phases, checklists, ideas on the Radar, and the
 decisions people made on insights.
 
+**Trips.** A trip groups the events of one stay in one city: a flight, a hotel,
+a booking. The sweep suggests trips, the Year view shows them as cards, and
+Isa or Hugo accepts ("Make it a trip") or declines ("Not a trip"); an accepted
+trip opens its own page. Trips are stored beside the events in the private hub
+repo, in `calendar/data/compass/trips.json`, never in this public repo. Two
+people editing at once merge the way events do: the newest edit wins.
+
 ## Run locally
 
 ```bash
