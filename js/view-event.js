@@ -269,18 +269,101 @@ function formPage(d) {
    state holds the values; isValid(state) enables the button; submit(state)
    returns an error message, or nothing when it worked (the dialog then
    closes, and onDone runs once it has). Exported for the trip page. */
+/* the fields of a small dialog or a full-screen form dialog, drawn from its state */
+const dlgDateBtn = (f, state) => `<button type="button" class="fld-main" data-date="${f.key}" aria-label="${esc(f.label)}, ${esc(state[f.key] ? dateLabel(state[f.key]) : "Choose a day")}">${esc(state[f.key] ? dateLabel(state[f.key]) : "Choose a day")}</button>`;
+const dlgChipHtml = (f, state) => `<div class="m3-chips dlg-chips" role="radiogroup" aria-label="${esc(f.label)}">${f.options.map(([v, l]) =>
+  `<button type="button" role="radio" aria-checked="${state[f.key] === v}" class="m3-chip${state[f.key] === v ? " is-selected" : ""}" data-chip="${f.key}" data-v="${esc(v)}">${state[f.key] === v ? ms("check") : ""}${esc(l)}</button>`).join("")}</div>`;
+function dlgFieldHtml(f, state) {
+  if (f.type === "chips") return `<div class="dlg-grp" data-grp="${f.key}"><p class="m3-label-l m3-variant">${esc(f.label)}</p>${dlgChipHtml(f, state)}</div>`;
+  if (f.type === "date") return `<div class="m3-field fld" data-dgrp="${f.key}"><span class="m3-field__label">${esc(f.label)}</span>${dlgDateBtn(f, state)}<span class="m3-icon fld-ic" aria-hidden="true">calendar_today</span></div>`;
+  if (f.type === "note") return `<p class="m3-body-s m3-variant" data-note="${f.id}">${esc(f.text(state))}</p>`;
+  return `<label class="m3-field"><span class="m3-field__label">${esc(f.label)}</span>`
+    + `<input class="m3-field__input" data-d="${f.key}" value="${esc(state[f.key] || "")}" placeholder="${esc(f.placeholder || "")}"${f.inputmode ? ` inputmode="${f.inputmode}"` : ""} autocomplete="off">`
+    + (f.trail || "") + "</label>";
+}
+
+/* ---------- a full-screen form dialog (a new or edited trip) ----------
+   The same spec as smallDialog, drawn as the event form is: a full-screen
+   dialog on a phone, a dialog wider, with Save at the top right (the "form"
+   level of sheet.js). On success `next()` may return the level to show in
+   its place (a new trip's page); otherwise the form closes. Unsaved changes
+   ask before it closes. */
+let fspec = null;
+const fsave = () => document.querySelector('#sheetRoot .form-host [data-act="fsave"]');
+const fkey = (s) => JSON.stringify(s);
+export function formDialog(spec) {
+  if (!me()) { snack("Choose who you are in Settings first."); return; }
+  fspec = { okLabel: "Save", ...spec, err: "", orig: fkey(spec.state) };
+  openLevel({ kind: "fdlg" });
+}
+function fdlgBody() {
+  const s = fspec;
+  if (!s) return "";
+  return `<div class="fcol">${s.fields.map((f) => dlgFieldHtml(f, s.state)).join("")}</div>`
+    + `<p class="m3-body-s dlg-err" role="alert"${s.err ? "" : " hidden"}>${esc(s.err)}</p>`;
+}
+function fdlgSubmit() {
+  const s = fspec;
+  if (!s || !s.isValid(s.state)) return;
+  const err = s.submit(s.state);
+  if (err) { s.err = err; replaceTop(topLevel()); return; }
+  const lv = s.next ? s.next() : null;
+  s.orig = fkey(s.state);
+  fspec = null;
+  if (lv) replaceTop(lv, "deeper"); else back();
+}
+function fdlgAction(b) {
+  const s = fspec;
+  if (!s) return;
+  if (b.dataset.act === "fsave") { fdlgSubmit(); return; }
+  if (b.dataset.chip) {
+    s.state[b.dataset.chip] = b.dataset.v; s.err = "";
+    if (s.onChange) s.onChange(s.state);
+    return;   // sheet.js draws the level again
+  }
+  if (b.dataset.date) {
+    const f = s.fields.find((x) => x.key === b.dataset.date);
+    openDatePicker({ value: s.state[f.key], title: f.label }).then((day) => {
+      if (!day || fspec !== s) return;
+      s.state[f.key] = day; s.err = "";
+      if (s.onChange) s.onChange(s.state);
+      replaceTop(topLevel());
+      const again = document.querySelector(`#sheetRoot .form-host [data-date="${f.key}"]`);
+      if (again) again.focus({ preventScroll: true });
+    });
+  }
+}
+function fdlgInput(t, ev) {
+  const s = fspec, k = t.dataset && t.dataset.d;
+  if (!s || !k) return;
+  s.state[k] = t.value;
+  if (ev && ev.type !== "input") return;
+  const n = document.querySelector("#sheetRoot .form-host .dlg-err");
+  if (n) { n.textContent = ""; n.hidden = true; }
+  s.err = "";
+  if (s.onChange) s.onChange(s.state);
+  const ok = fsave(); if (ok) ok.disabled = !s.isValid(s.state);
+}
+function fdlgDiscard() {
+  const layer = openLayer({
+    kind: "dialog", label: "Discard changes", cls: "m3-dialog--basic",
+    html: '<h2 class="m3-headline-s dlg-title">Discard changes?</h2>'
+      + '<p class="m3-body-m m3-variant">What you filled in has not been saved.</p>'
+      + '<div class="m3-dialog__actions"><button type="button" class="m3-btn m3-btn--text" data-dlg="keep">Keep editing</button>'
+      + '<button type="button" class="m3-btn m3-btn--filled" data-dlg="discard">Discard</button></div>',
+    onMount: (el) => el.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-dlg]");
+      if (!b) return;
+      if (b.dataset.dlg === "keep") { closeLayer(layer); return; }
+      closeLayer(layer, () => { if (fspec) fspec.orig = fkey(fspec.state); back(); });
+    }),
+  });
+}
+
 export function smallDialog({ title, fields, state, okLabel = "Add", isValid, submit, onChange, onDone }) {
-  const dateBtn = (f) => `<button type="button" class="fld-main" data-date="${f.key}" aria-label="${esc(f.label)}, ${esc(state[f.key] ? dateLabel(state[f.key]) : "Choose a day")}">${esc(state[f.key] ? dateLabel(state[f.key]) : "Choose a day")}</button>`;
-  const chipHtml = (f) => `<div class="m3-chips dlg-chips" role="radiogroup" aria-label="${esc(f.label)}">${f.options.map(([v, l]) =>
-    `<button type="button" role="radio" aria-checked="${state[f.key] === v}" class="m3-chip${state[f.key] === v ? " is-selected" : ""}" data-chip="${f.key}" data-v="${esc(v)}">${state[f.key] === v ? ms("check") : ""}${esc(l)}</button>`).join("")}</div>`;
-  const fieldHtml = (f) => {
-    if (f.type === "chips") return `<div class="dlg-grp" data-grp="${f.key}"><p class="m3-label-l m3-variant">${esc(f.label)}</p>${chipHtml(f)}</div>`;
-    if (f.type === "date") return `<div class="m3-field fld" data-dgrp="${f.key}"><span class="m3-field__label">${esc(f.label)}</span>${dateBtn(f)}<span class="m3-icon fld-ic" aria-hidden="true">calendar_today</span></div>`;
-    if (f.type === "note") return `<p class="m3-body-s m3-variant" data-note="${f.id}">${esc(f.text(state))}</p>`;
-    return `<label class="m3-field"><span class="m3-field__label">${esc(f.label)}</span>`
-      + `<input class="m3-field__input" data-d="${f.key}" value="${esc(state[f.key] || "")}" placeholder="${esc(f.placeholder || "")}"${f.inputmode ? ` inputmode="${f.inputmode}"` : ""} autocomplete="off">`
-      + (f.trail || "") + "</label>";
-  };
+  const dateBtn = (f) => dlgDateBtn(f, state);
+  const chipHtml = (f) => dlgChipHtml(f, state);
+  const fieldHtml = (f) => dlgFieldHtml(f, state);
   const html = `<h2 class="m3-headline-s dlg-title">${esc(title)}</h2><div class="dlg-body">${fields.map(fieldHtml).join("")}`
     + '<p class="m3-body-s dlg-err" role="alert" hidden></p></div>'
     + `<div class="m3-dialog__actions"><button type="button" class="m3-btn m3-btn--text" data-dlg="cancel">Cancel</button>`
@@ -693,6 +776,16 @@ function onFormAction(b, l) {
 
 export function initEvent(ctx) {
   data = ctx.data;
+  registerLevel("fdlg", {
+    layer: "form",
+    title: () => (fspec ? fspec.title : ""),
+    body: () => fdlgBody(),
+    bar: () => (fspec ? `<button type="button" class="m3-btn m3-btn--filled" data-act="fsave"${fspec.isValid(fspec.state) ? "" : " disabled"}>${esc(fspec.okLabel)}</button>` : ""),
+    onAction: (b) => fdlgAction(b),
+    onInput: (t, ev) => fdlgInput(t, ev),
+    guard: () => !!fspec && fkey(fspec.state) !== fspec.orig,
+    onGuard: () => fdlgDiscard(),
+  });
   registerLevel("event", {
     title: (l) => { const e = find(l.id); return e ? e.title : "Event"; },
     body: (l) => { const e = find(l.id); return e ? eventPage(e) : '<p class="m3-body-m m3-variant pad">This event is no longer here.</p>'; },

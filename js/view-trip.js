@@ -3,7 +3,8 @@
 
    The page is the "trip" level of the sheet system (sheet.js), like the
    event page: a hero, the trip day by day, To do, Tickets and links, and Add
-   to this trip. Edit, New trip and the pickers are layers over it. The
+   to this trip. Edit and New trip are form dialogs (full-screen on a
+   phone, as the event form); the pickers are layers over it. The
    writes live in trip-actions.js (tested); this file draws and dispatches.
    Every synced string goes through escapeHtml and every url through
    safeUrl. */
@@ -17,7 +18,7 @@ import { membersOf, tripDays, tripEmoji, tripFlags, tripLength, countdown } from
 import { saveTripEdit, removeMember, addMember, createTrip, mergeChoices, mergeTripsInto, deleteTrip, tripChoicesFor,
   addChoices, stopsText, whoValue, WHO_CHOICES } from "./trip-actions.js";
 import { registerLevel, openLevel, back, topLevel, openLayer, closeLayer, snack } from "./sheet.js";
-import { smallDialog, newEventForm } from "./view-event.js";
+import { smallDialog, formDialog, newEventForm } from "./view-event.js";
 import { ticketsOf, driveTicketLink } from "./tickets.js";
 import { store } from "./store.js";
 import { ms } from "./chrome-icons.js";
@@ -88,10 +89,9 @@ const tick = (c, attrs, sub) => `<div class="m3-list-item todo${c.done ? " done"
 export function tripPageHtml(trip, members, trips, today, viewer) {
   const n = tripLength(trip), when = countdown(trip, today);
   const line = [spanLong(trip, today), `${n} ${n === 1 ? "day" : "days"}`, when].filter(Boolean).join(" · ");
-  const name = `${trip.status === "idea" ? "❔ " : ""}${trip.name}`;
   const hero = `<section class="trip-hero" aria-label="${esc(trip.name)}">`
     + `<span class="ev-emo m3-emoji" aria-hidden="true">${esc(tripEmoji(trip, members, viewer))}</span>`
-    + `<h3 class="m3-headline-s trip-hero-t${trip.status === "cancelled" ? " cancelled" : ""}">${esc(name)}</h3>`
+    + `<h3 class="m3-headline-s trip-hero-t${trip.status === "cancelled" ? " cancelled" : ""}">${trip.status === "idea" ? ms("help", "idea-mk") : ""}${esc(trip.name)}</h3>`
     + `<p class="m3-body-l">${esc(line)}</p>`
     + `<p class="ev-meta"><span class="m3-tag ev-status">${esc(STATUS_LABEL[trip.status] || "Planned")}</span>`
     + (whoText(trip.who) ? `<span class="m3-tag ev-status">${esc(whoText(trip.who))}</span>` : "") + "</p></section>";
@@ -166,14 +166,14 @@ const safely = (fn, ok) => { try { report(fn(), ok); } catch (err) { snack(Strin
 
 /* New trip: a name, a city, the dates, a status (an idea unless said). Saved
    in one write with the events already in its city and dates; the trip
-   page opens once the dialog has closed. */
+   page takes the form's place once it is saved. */
 export function newTripDialog(defaults = {}) {
   if (!me()) { snack("Choose who you are in Settings first."); return; }
   const start = defaults.start || todayKey();
   const state = { name: defaults.name || "", city: defaults.city || "", start, end: defaults.end && defaults.end >= start ? defaults.end : start,
     status: defaults.status || "idea" };
   let made = null;
-  smallDialog({
+  formDialog({
     title: "New trip", okLabel: "Add", state,
     isValid: (s) => !!s.city.trim() && !!s.start && s.end >= s.start,
     onChange: (s) => { if (s.end < s.start) s.end = s.start; },
@@ -192,13 +192,13 @@ export function newTripDialog(defaults = {}) {
       } catch (err) { return String(err.message || err); }
       return undefined;
     },
-    onDone: () => { if (made) openLevel({ kind: "trip", id: made.id }); },
+    next: () => (made ? { kind: "trip", id: made.id } : null),
   });
 }
 
 function editDialog(t) {
   const state = { name: t.name, start: t.start, end: t.end, status: t.status, who: whoValue(t.who), stops: stopsText(t) };
-  smallDialog({
+  formDialog({
     title: "Edit trip", okLabel: "Save", state,
     isValid: (s) => !!s.name.trim() && s.end >= s.start && !!s.who,
     onChange: (s) => { if (s.end < s.start) s.end = s.start; },

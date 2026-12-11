@@ -299,8 +299,9 @@ function lwCard(lw) {
 
 /* ---- trips in Year ----
    One card per trip stands in for its bookings. Three looks: an accepted trip
-   is a filled travel card, a trip idea is outlined with ❔, a suggestion is
-   outlined with "Suggested trip" and its two answers. A first tap opens a
+   is a filled travel card, a trip idea is outlined with the help symbol, a
+   suggestion is the kit's filled card with "Suggested trip" and its two
+   answers. A first tap opens a
    card in place (one at a time: openTrip), listing its events, one line
    each, and "Open trip". */
 let openTrip = null;
@@ -344,18 +345,18 @@ function tripCard(t, open) {
     c.things ? ["local_activity", c.things, plural(c.things, "thing to do", "things to do")] : null,
     todos ? ["checklist", `${todos} to do`, plural(todos, "open task", "open tasks")] : null,
   ].filter(Boolean);
-  const name = `${idea ? "❔ " : ""}${t.name}`;
-  const label = [name, sub, ...chips.map((x) => x[2]), open ? "hide what is inside" : "show what is inside"].join(", ");
+  /* an idea is marked by the Material Symbol help, in the name's own colour (legible in both themes) */
+  const label = [t.name, sub, ...chips.map((x) => x[2]), open ? "hide what is inside" : "show what is inside"].join(", ");
   const cls = ["trip", theirs ? "g-other grey" : "g-travel", idea ? "idea" : "", open ? "open" : ""].filter(Boolean).join(" ");
   const top = `<button type="button" class="trip-top" data-act="trip" data-id="${esc(t.id)}" aria-expanded="${open}" aria-label="${esc(label)}">`
     + `<span class="trip-head"><span class="trip-flag m3-emoji" aria-hidden="true">${esc(tripEmoji(t, members, frame.me))}</span>`
-    + `<span class="evc-t"><span class="evc-name m3-title-m">${esc(name)}</span><span class="m3-body-s">${esc(sub)}</span></span>`
+    + `<span class="evc-t"><span class="evc-name m3-title-m">${idea ? ms("help", "idea-mk") : ""}${esc(t.name)}</span><span class="m3-body-s">${esc(sub)}</span></span>`
     + `${ms(open ? "expand_less" : "expand_more", "trip-chev")}</span>`
-    + (chips.length ? `<span class="trip-meta m3-label-m">${chips.map(([ic, v]) => `<span class="trip-chip">${ms(ic)}${esc(String(v))}</span>`).join("")}</span>` : "")
+    + (chips.length ? `<span class="trip-meta">${chips.map(([ic, v]) => `<span class="m3-chip m3-chip--elevated m3-chip--leading">${ms(ic)}${esc(String(v))}</span>`).join("")}</span>` : "")
     + `</button>`;
   const inside = open
     ? tripLines(members)
-      + `<button type="button" class="m3-btn m3-btn--small trip-open" data-act="trip-open" data-id="${esc(t.id)}">Open trip${ms("arrow_forward")}</button>`
+      + `<button type="button" class="m3-btn m3-btn--tonal m3-btn--small trip-open" data-act="trip-open" data-id="${esc(t.id)}">Open trip${ms("arrow_forward")}</button>`
     : "";
   return `<div class="${cls}" data-trip="${esc(t.id)}">${top}${inside}</div>`;
 }
@@ -366,7 +367,7 @@ function suggestionCard(t) {
     .sort((a, b) => (a.start !== b.start ? (a.start < b.start ? -1 : 1) : a.id < b.id ? -1 : 1));
   const n = tripLength(t);
   const sub = [spanText(t.start, t.end), plural(n, "day", "days")].join(" · ");
-  return `<div class="trip sug kave-raised" data-trip="${esc(t.id)}">`
+  return `<div class="trip sug m3-card m3-card--filled" data-trip="${esc(t.id)}">`
     + `<span class="sug-k m3-label-m">${ms("auto_awesome")}Suggested trip</span>`
     + `<span class="trip-head"><span class="trip-flag m3-emoji" aria-hidden="true">${esc(tripEmoji(t, evs, frame.me))}</span>`
     + `<span class="evc-t"><span class="evc-name m3-title-m">${esc(t.name)}</span><span class="m3-body-s">${esc(sub)}</span></span></span>`

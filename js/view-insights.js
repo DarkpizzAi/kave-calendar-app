@@ -240,10 +240,10 @@ export function toConfirmHtml(trips, events, viewer, opts = {}) {
   if (!waiting.length) return "";
   const now = waiting.filter((t) => !(t.source && t.source.backfill)), past = waiting.filter((t) => t.source && t.source.backfill);
   const kicker = `<span class="sug-k m3-label-m">${ms("auto_awesome")}Suggested trip</span>`;
-  const cards = now.map((t) => `<div class="trip sug" data-trip="${esc(t.id)}">${kicker}${suggestionBody(t, events, viewer)}${suggestionActsHtml(t.id)}</div>`).join("");
-  const rows = open ? '<div class="past-rows">' + past.map((t) => `<div class="past-row" data-trip="${esc(t.id)}">${suggestionBody(t, events, viewer)}${suggestionActsHtml(t.id)}</div>`).join("") + "</div>" : "";
+  const cards = now.map((t) => `<div class="trip sug m3-card m3-card--filled" data-trip="${esc(t.id)}">${kicker}${suggestionBody(t, events, viewer)}${suggestionActsHtml(t.id)}</div>`).join("");
+  const rows = open ? '<div class="m3-grouped past-rows">' + past.map((t) => `<div class="past-row" data-trip="${esc(t.id)}">${suggestionBody(t, events, viewer)}${suggestionActsHtml(t.id)}</div>`).join("") + "</div>" : "";
   const pastCard = past.length
-    ? `<div class="trip past" id="insPast"><span class="sug-k m3-label-m">${ms("history")}Past trips · ${past.length}</span>`
+    ? `<div class="trip past m3-card m3-card--filled" id="insPast"><span class="sug-k m3-label-m">${ms("history")}Past trips · ${past.length}</span>`
       + '<div class="sug-acts">'
       + `<button type="button" class="m3-btn m3-btn--text m3-btn--small" data-ins="past-toggle" aria-expanded="${open}" aria-controls="insPast">${open ? "Hide" : "Review each"}</button>`
       + '<button type="button" class="m3-btn m3-btn--filled m3-btn--small" data-act="trip-yes-all">Accept all</button></div>'

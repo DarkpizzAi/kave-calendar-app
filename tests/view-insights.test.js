@@ -201,6 +201,15 @@ test("To confirm: three backfill suggestions are one Past trips card with Accept
   ok(open.textContent.includes("To confirm") && open.querySelector(".past"), "backfill only still shows the section");
 });
 
+test("Brand fixes: suggestion and Past trips are the kit's filled card, the past rows grouped rows", () => {
+  const f = confirmFix();
+  const bs = [back("tr_11111111"), back("tr_22222222")];
+  const b = html(insights.toConfirmHtml([f.london, ...bs], f.events, me, { pastOpen: true }));
+  ok(b.querySelector(".sug").matches(".m3-card.m3-card--filled"), "suggestion: filled card");
+  ok(b.querySelector(".past").matches(".m3-card.m3-card--filled"), "Past trips: filled card");
+  eq(b.querySelectorAll(".m3-grouped > .past-row").length, 2, "past rows are grouped rows");
+});
+
 test("To confirm: every trip string is escaped", () => {
   const f = confirmFix();
   const out = insights.toConfirmHtml([{ ...f.london, name: "<img src=x onerror=alert(1)>" }], f.events, me);

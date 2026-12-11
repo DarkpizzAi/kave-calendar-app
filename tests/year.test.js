@@ -524,6 +524,19 @@ test("Year agenda HTML: a suggestion lists its events with the two answers; an o
   const open = box.querySelector(`.trip.open`);
   eq([...open.querySelectorAll('[data-act="event"]')].map((b) => b.dataset.id), ["f1", "s1", "a1"], "London opened lists its members");
   ok(open.querySelector('[data-act="trip-open"]').textContent.includes("Open trip"));
+  ok(open.querySelector('[data-act="trip-open"]').matches(".m3-btn.m3-btn--tonal"), "Open trip is the kit's tonal button");
+  ok(s.matches(".m3-card.m3-card--filled") && !s.matches(".kave-raised"), "the suggestion is the kit's filled card, as in Insights");
+  ok(!box.querySelector(".trip-chip") && box.querySelectorAll(".trip-meta > .m3-chip.m3-chip--elevated").length > 0, "counts are kit chips");
+});
+
+test("Brand fixes: an idea trip marks its name with the help symbol, not the pale emoji", () => {
+  const { porto, events } = decFixture();
+  const idea = { ...porto, status: "idea" };
+  const box = document.createElement("div");
+  box.innerHTML = calendar.yearRowHtml("2026-12", { all: events, trips: [idea], me: "isa", today: "2026-12-10" });
+  const name = box.querySelector(".trip.idea .evc-name");
+  ok(name && name.querySelector(".m3-icon.idea-mk") && name.querySelector(".idea-mk").textContent === "help", "the symbol");
+  ok(!box.innerHTML.includes("❔"), "no ❔ emoji on the card");
 });
 
 // ---- fix round 1 ----

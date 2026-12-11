@@ -184,6 +184,13 @@ test("trip page: hero, day by day with check in, On to Porto", withPlaces(() => 
   ok(!/[\u2013\u2014]/.test(html), "no en or em dash");
 }));
 
+test("trip page: an idea's title carries the help symbol, not the pale emoji", withPlaces(() => {
+  const { t, members, trips } = londonPage({ status: "idea" });
+  const html = pg("tripPageHtml")(t, members, trips, "2026-12-10", "isa");
+  ok(/<h3[^>]*trip-hero-t[^>]*><span class="m3-icon idea-mk" aria-hidden="true">help<\/span>London<\/h3>/.test(html), "help symbol before the name");
+  ok(!html.includes("\u2754"), "no emoji marker");
+}));
+
 test("trip page: a javascript: link is dropped, an https one kept, titles escaped", withPlaces(() => {
   const { t, members, trips } = londonPage({ name: "<img src=x onerror=alert(1)>",
     links: [{ label: "Bad", url: "javascript:alert(1)" }, { label: "Guide", url: "https://example.com/guide" }] });
