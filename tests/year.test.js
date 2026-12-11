@@ -526,17 +526,27 @@ test("Year agenda HTML: a suggestion lists its events with the two answers; an o
   ok(open.querySelector('[data-act="trip-open"]').textContent.includes("Open trip"));
   ok(open.querySelector('[data-act="trip-open"]').matches(".m3-btn.m3-btn--tonal"), "Open trip is the kit's tonal button");
   ok(s.matches(".m3-card.m3-card--filled") && !s.matches(".kave-raised"), "the suggestion is the kit's filled card, as in Insights");
-  ok(!box.querySelector(".trip-chip") && box.querySelectorAll(".trip-meta > .m3-chip.m3-chip--elevated").length > 0, "counts are kit chips");
+  ok(!box.querySelector(".trip-chip") && box.querySelectorAll(".trip-meta > .m3-tag").length > 0 && !box.querySelector(".trip-meta .m3-chip"), "counts are kit tags");
 });
 
-test("Brand fixes: an idea trip marks its name with the help symbol, not the pale emoji", () => {
+test("Idea marker: an idea trip marks its name with 💡 (look-recap \"Idea marker\")", () => {
   const { porto, events } = decFixture();
   const idea = { ...porto, status: "idea" };
   const box = document.createElement("div");
   box.innerHTML = calendar.yearRowHtml("2026-12", { all: events, trips: [idea], me: "isa", today: "2026-12-10" });
   const name = box.querySelector(".trip.idea .evc-name");
-  ok(name && name.querySelector(".m3-icon.idea-mk") && name.querySelector(".idea-mk").textContent === "help", "the symbol");
-  ok(!box.innerHTML.includes("❔"), "no ❔ emoji on the card");
+  ok(name && name.textContent === "💡 Porto" && name.querySelector(".m3-emoji"), "💡 before the name");
+  ok(!box.innerHTML.includes("\u2754"), "no ❔ left");
+  ok(!box.querySelector(".trip .m3-icon.idea-mk"), "no Material Symbol marker");
+});
+
+test("Idea marker: an idea event in an opened trip card shows 💡, as on its event card", () => {
+  const { london, events } = decFixture();
+  const evs = events.map((e) => (e.id === "a1" ? { ...e, status: "idea" } : e));
+  const box = document.createElement("div");
+  box.innerHTML = calendar.yearRowHtml("2026-12", { all: evs, trips: [london], me: "isa", today: "2026-12-10" }, london.id);
+  const line = box.querySelector('.trip-line[data-id="a1"] .trip-line-em');
+  ok(line && line.textContent === "💡" && !line.querySelector(".m3-icon"), "💡 on the idea line");
 });
 
 // ---- fix round 1 ----

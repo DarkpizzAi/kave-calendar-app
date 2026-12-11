@@ -290,7 +290,7 @@ button.lc-title:hover, .lc-d:hover, .lc-handle:hover, .ag-d:hover { box-shadow: 
 .ymos > :only-child { grid-column: 1 / -1; }
 /* A trip (Task 3, trips): one card stands in for its bookings. Accepted: the
    travel data fill, as a travel event (the other person's: the Other fill,
-   greyed flag). An idea: outlined, the help symbol before its name. A
+   greyed flag). An idea: outlined, the idea marker (💡) before its name. A
    suggestion (Year and Insights alike): the kit's filled card, so its text
    button is drawn tonal, "Suggested trip" and its two answers. The top is
    one button that opens the card in place; open, it lists its events and
@@ -306,8 +306,8 @@ button.lc-title:hover, .lc-d:hover, .lc-handle:hover, .ag-d:hover { box-shadow: 
 .trip.grey .trip-flag { filter: grayscale(1); opacity: .6; }
 .trip-chev { flex: none; margin-left: auto; }
 .trip-meta { display: flex; flex-wrap: wrap; gap: 6px; }
-.idea-mk { font-size: 1.25em; vertical-align: -.2em; margin-right: 4px; }
-.trip-in { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 12px; background: color-mix(in srgb, currentColor 10%, transparent); }
+.trip-meta .m3-icon { font-size: 16px; }
+.trip-in { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 12px; background: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-on-surface); }
 .trip-line { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 8px; border-radius: 12px; text-align: left; min-width: 0; }
 .trip-line-em { flex: none; width: 24px; text-align: center; font-size: 18px; white-space: nowrap; }
 .trip-line-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

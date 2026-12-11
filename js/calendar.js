@@ -22,7 +22,7 @@ import { indexByDay, eventsOn, pickDayIcon, iconsOf, todaysCount as cmTodaysCoun
   agendaDays, stripWeek, monthCells, pinPick, clampDay, clampMonth, addMonths,
   categoryGroup, stripGesture, rowMeta, wheelNotch, wheelTarget,
   stripEmoji, monthEmojis, yearMonths, stripHalf, yearItems, tripIsTheirs, shortDate,
-  DAY_PRIORITY } from "./cal-model.js";
+  DAY_PRIORITY, IDEA_MARK } from "./cal-model.js";
 import { membersOf, tripCounts, tripTodos, tripEmoji, tripLength, countdown } from "./trip-model.js";
 import { answerSuggestion, suggestionActsHtml } from "./trip-actions.js";
 import { longWeekends, freeLongWeekends, longWeekendTitle } from "./long-weekends.js";
@@ -299,7 +299,7 @@ function lwCard(lw) {
 
 /* ---- trips in Year ----
    One card per trip stands in for its bookings. Three looks: an accepted trip
-   is a filled travel card, a trip idea is outlined with the help symbol, a
+   is a filled travel card, a trip idea is outlined with the idea marker, a
    suggestion is the kit's filled card with "Suggested trip" and its two
    answers. A first tap opens a
    card in place (one at a time: openTrip), listing its events, one line
@@ -324,6 +324,8 @@ function lineDate(e) {
   if (!end) return shortDate(e.start);
   return e.start.slice(0, 7) === end.slice(0, 7) ? `${Number(e.start.slice(8))} - ${Number(end.slice(8))}` : spanText(e.start, end);
 }
+/* a trip's event lines, on a surface role (no tint); an idea event shows
+   the idea marker, as everywhere (look-recap "Idea marker") */
 function tripLines(evs) {
   if (!evs.length) return '<div class="trip-in m3-body-m"><span class="trip-none m3-body-s">Nothing in this trip yet</span></div>';
   return `<div class="trip-in m3-body-m">${evs.map((e) => `<button type="button" class="trip-line" data-act="event" data-id="${esc(e.id)}">`
@@ -345,14 +347,14 @@ function tripCard(t, open) {
     c.things ? ["local_activity", c.things, plural(c.things, "thing to do", "things to do")] : null,
     todos ? ["checklist", `${todos} to do`, plural(todos, "open task", "open tasks")] : null,
   ].filter(Boolean);
-  /* an idea is marked by the Material Symbol help, in the name's own colour (legible in both themes) */
+  /* an idea is marked by the idea marker before its name, as everywhere ideas show (look-recap "Idea marker") */
   const label = [t.name, sub, ...chips.map((x) => x[2]), open ? "hide what is inside" : "show what is inside"].join(", ");
   const cls = ["trip", theirs ? "g-other grey" : "g-travel", idea ? "idea" : "", open ? "open" : ""].filter(Boolean).join(" ");
   const top = `<button type="button" class="trip-top" data-act="trip" data-id="${esc(t.id)}" aria-expanded="${open}" aria-label="${esc(label)}">`
     + `<span class="trip-head"><span class="trip-flag m3-emoji" aria-hidden="true">${esc(tripEmoji(t, members, frame.me))}</span>`
-    + `<span class="evc-t"><span class="evc-name m3-title-m">${idea ? ms("help", "idea-mk") : ""}${esc(t.name)}</span><span class="m3-body-s">${esc(sub)}</span></span>`
+    + `<span class="evc-t"><span class="evc-name m3-title-m">${idea ? `<span class="m3-emoji" aria-hidden="true">${IDEA_MARK}</span> ` : ""}${esc(t.name)}</span><span class="m3-body-s">${esc(sub)}</span></span>`
     + `${ms(open ? "expand_less" : "expand_more", "trip-chev")}</span>`
-    + (chips.length ? `<span class="trip-meta">${chips.map(([ic, v]) => `<span class="m3-chip m3-chip--elevated m3-chip--leading">${ms(ic)}${esc(String(v))}</span>`).join("")}</span>` : "")
+    + (chips.length ? `<span class="trip-meta">${chips.map(([ic, v]) => `<span class="m3-tag">${ms(ic)}${esc(String(v))}</span>`).join("")}</span>` : "")
     + `</button>`;
   const inside = open
     ? tripLines(members)

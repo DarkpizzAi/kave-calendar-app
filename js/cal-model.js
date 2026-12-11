@@ -197,9 +197,13 @@ export function todaysCount(eventsToday, me, day) {
   return applyDetail(shown, me, "minimal").length;
 }
 
-/* The emoji for an event, drawn for this viewer. A dated idea shows ❔. */
+/* The idea marker, everywhere an idea shows: Week and Year event cards, trip
+   cards, the trip page (look-recap "Idea marker", Isa, 11/12/2026). */
+export const IDEA_MARK = "💡";
+
+/* The emoji for an event, drawn for this viewer. A dated idea shows the idea marker. */
 export function iconsOf(e, viewer) {
-  if (e.status === "idea") return ["❔"];
+  if (e.status === "idea") return [IDEA_MARK];
   const acts = activitiesOf(e).length ? activitiesOf(e) : [{ type: "none" }];
   return acts.map((a) => iconFor(a, e, viewer));
 }

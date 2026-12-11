@@ -115,7 +115,7 @@ test("cal: nextCount grows by a step and stops at the cap", () => {
   eq([nextCount(10, 8, 40), nextCount(36, 8, 40)], [18, 40]);
 });
 test("cal: icons: a dated idea shows a question mark, people follow the viewer", () => {
-  eq(iconsOf(ev("i", "2026-10-01", { status: "idea", activities: [act("eating")] }), "isa"), ["❔"]);
+  eq(iconsOf(ev("i", "2026-10-01", { status: "idea", activities: [act("eating")] }), "isa"), ["💡"]);
   const run = ev("r", "2026-10-01", { activities: [act("sport", "running"), act("drinks", "🍺")] });
   eq(iconsOf(run, "hugo"), ["🏃‍♂️", "🍺"]);
   eq(iconsOf(ev("n", "2026-10-01"), "isa"), ["📌"]);

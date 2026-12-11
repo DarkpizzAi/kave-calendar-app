@@ -184,11 +184,22 @@ test("trip page: hero, day by day with check in, On to Porto", withPlaces(() => 
   ok(!/[\u2013\u2014]/.test(html), "no en or em dash");
 }));
 
-test("trip page: an idea's title carries the help symbol, not the pale emoji", withPlaces(() => {
+test("trip page: an idea's title carries 💡 (look-recap \"Idea marker\")", withPlaces(() => {
   const { t, members, trips } = londonPage({ status: "idea" });
   const html = pg("tripPageHtml")(t, members, trips, "2026-12-10", "isa");
-  ok(/<h3[^>]*trip-hero-t[^>]*><span class="m3-icon idea-mk" aria-hidden="true">help<\/span>London<\/h3>/.test(html), "help symbol before the name");
-  ok(!html.includes("\u2754"), "no emoji marker");
+  ok(/<h3[^>]*trip-hero-t[^>]*><span class="m3-emoji" aria-hidden="true">\u{1F4A1}<\/span> London<\/h3>/u.test(html), "💡 before the name");
+  ok(!html.includes("\u2754"), "no ❔ left");
+  ok(!html.includes(">help<"), "no Material Symbol marker");
+}));
+
+test("trip page: an idea member's row shows 💡; the hero tags are plain kit tags", withPlaces(() => {
+  const { t, members, trips } = londonPage();
+  members[2] = { ...members[2], status: "idea" };
+  const html = pg("tripPageHtml")(t, members, trips, "2026-12-10", "isa");
+  ok(html.includes('<span class="m3-list-item__lead m3-list-item__lead--plain m3-emoji" aria-hidden="true">\u{1F4A1}</span>'), "💡 lead");
+  ok(!html.includes("\u2754"), "no ❔ left on the page");
+  ok(!html.includes(">help<"), "no Material Symbol marker on the page");
+  ok(!html.includes("ev-status") && html.includes('<span class="m3-tag">Booked</span>'), "plain kit tags");
 }));
 
 test("trip page: a javascript: link is dropped, an https one kept, titles escaped", withPlaces(() => {

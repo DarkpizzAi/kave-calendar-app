@@ -13,7 +13,7 @@
 import { escapeHtml as esc, safeUrl, appHref } from "./util.js";
 import { todayKey, daysOf, dayOfWeek } from "./dates.js";
 import { STATUS_LABEL } from "./model.js";
-import { iconsOf, stayRole, shortDate } from "./cal-model.js";
+import { iconsOf, stayRole, shortDate, IDEA_MARK } from "./cal-model.js";
 import { membersOf, tripDays, tripEmoji, tripFlags, tripLength, countdown } from "./trip-model.js";
 import { saveTripEdit, removeMember, addMember, createTrip, mergeChoices, mergeTripsInto, deleteTrip, tripChoicesFor,
   addChoices, stopsText, whoValue, WHO_CHOICES } from "./trip-actions.js";
@@ -91,10 +91,10 @@ export function tripPageHtml(trip, members, trips, today, viewer) {
   const line = [spanLong(trip, today), `${n} ${n === 1 ? "day" : "days"}`, when].filter(Boolean).join(" · ");
   const hero = `<section class="trip-hero" aria-label="${esc(trip.name)}">`
     + `<span class="ev-emo m3-emoji" aria-hidden="true">${esc(tripEmoji(trip, members, viewer))}</span>`
-    + `<h3 class="m3-headline-s trip-hero-t${trip.status === "cancelled" ? " cancelled" : ""}">${trip.status === "idea" ? ms("help", "idea-mk") : ""}${esc(trip.name)}</h3>`
+    + `<h3 class="m3-headline-s trip-hero-t${trip.status === "cancelled" ? " cancelled" : ""}">${trip.status === "idea" ? `<span class="m3-emoji" aria-hidden="true">${IDEA_MARK}</span> ` : ""}${esc(trip.name)}</h3>`
     + `<p class="m3-body-l">${esc(line)}</p>`
-    + `<p class="ev-meta"><span class="m3-tag ev-status">${esc(STATUS_LABEL[trip.status] || "Planned")}</span>`
-    + (whoText(trip.who) ? `<span class="m3-tag ev-status">${esc(whoText(trip.who))}</span>` : "") + "</p></section>";
+    + `<p class="ev-meta"><span class="m3-tag">${esc(STATUS_LABEL[trip.status] || "Planned")}</span>`
+    + (whoText(trip.who) ? `<span class="m3-tag">${esc(whoText(trip.who))}</span>` : "") + "</p></section>";
 
   const days = tripDays(trip, members, trips);
   /* from the rows actually drawn: a stay with only middle nights inside the trip still shows, below */
