@@ -136,11 +136,13 @@ function eventPage(e) {
   const { date, time } = whenParts(e, thisYear());
   const status = shownStatus(e);
   const statusText = STATUS_LABEL[statusOf({ status })];
+  /* the status is the kit tag in its neutral (other) colours, as on the trip
+     hero; set on the tag so it does not take the hero's own data colour */
   const hero = `<section class="ev-hero" style="${kaveKey(group)}" aria-label="${esc(e.title)}">`
     + `<span class="ev-emo m3-emoji" aria-hidden="true">${iconsOf(e, me()).map(esc).join("")}</span>`
     + `<h3 class="m3-headline-s ev-title${e.status === "cancelled" ? " cancelled" : ""}">${esc(e.title)}</h3>`
     + `<p class="m3-body-l">${esc(date)} · ${esc(time)}</p>`
-    + `<p class="ev-meta">${acts ? `<span class="m3-label-l">${esc(acts)}</span>` : ""}<span class="m3-tag ev-status">${esc(statusText)}</span></p></section>`;
+    + `<p class="ev-meta">${acts ? `<span class="m3-label-l">${esc(acts)}</span>` : ""}<span class="m3-tag" style="${kaveKey("other")}">${esc(statusText)}</span></p></section>`;
 
   const rows = [];
   const venueIsMap = isMapsUrl(e.venue);

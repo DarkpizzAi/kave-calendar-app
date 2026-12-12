@@ -332,7 +332,7 @@ test("trip page fix: a stay spanning the whole trip (only middle nights inside) 
 test("trip page fix: who [] shows nobody, and an edit saves only what was chosen", withPlaces(() => {
   const { t, members, trips } = londonPage({ who: [] });
   const html = pg("tripPageHtml")(t, members, trips, "2026-12-01", "isa");
-  ok(!/ev-status">Isa</.test(html), "no Isa chip for nobody");
+  ok(!/m3-tag">Isa</.test(html), "no Isa tag for nobody");
   eq(act("whoValue")([]), ""); eq(act("whoValue")(["hugo"]), "hugo"); eq(act("whoValue")(["isa", "hugo"]), "both");
   const data = fakeData([t], []);
   const base = { name: "London", start: t.start, end: t.end, status: "booked", stops: "London" };
