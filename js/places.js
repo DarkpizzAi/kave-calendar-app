@@ -31,6 +31,14 @@ export function getPlaces() {
   return { ...placeCountry };
 }
 
+/* A city as the hub spells it (calendar/tools/trips.py city_slug): accents
+   folded, lower case, anything not a letter a hyphen. "New York" is
+   "new-york", "Málaga" is "malaga". For trip stops; events keep their own. */
+export function citySlug(name) {
+  return String(name == null ? "" : name).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
 /* The country code a city slug was set to, or null when it is not known. */
 export function countryOf(city) {
   if (typeof city !== "string" || !Object.prototype.hasOwnProperty.call(placeCountry, city)) return null;

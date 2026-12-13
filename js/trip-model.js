@@ -6,7 +6,7 @@
 "use strict";
 
 import { touch, PEOPLE } from "./model.js";
-import { countryOf, flagOf, HOME_COUNTRY } from "./places.js";
+import { countryOf, flagOf, HOME_COUNTRY, citySlug } from "./places.js";
 import { activitiesOf, iconFor } from "./icons.js";
 import { stayRole } from "./cal-model.js";
 import { addDays, daysOf, isValidDate, precision } from "./dates.js";
@@ -183,10 +183,13 @@ export function mergeTrips(into, from, events, me, now) {
   return { trip, gone, events: moved };
 }
 
+/* The tombstone keeps the former members in `proposed`, so the sweep treats
+   the group as declined and does not suggest it again straight away. */
 export function deleteTripWrites(trip, events, me, now) {
+  const members = events.filter((e) => live(e) && e.trip === trip.id);
   return {
-    trip: touch({ ...trip, deleted: true }, me, now),
-    events: events.filter((e) => live(e) && e.trip === trip.id).map((e) => touch({ ...e, trip: null }, me, now)),
+    trip: touch({ ...trip, deleted: true, proposed: union(trip.proposed, members.map((e) => e.id)) }, me, now),
+    events: members.map((e) => touch({ ...e, trip: null }, me, now)),
   };
 }
 
@@ -203,7 +206,7 @@ export function tripsInMonth(trips, ym) {
    (a missing, deleted or declined one leaves it free); without, any other
    trip id takes it (the first contract). */
 export function claimOnCreate(trip, events, trips) {
-  const cities = new Set((trip.stops || []).map((s) => s.city));
+  const cities = new Set((trip.stops || []).map((s) => citySlug(s.city)));
   const taken = (e) => !!e.trip && e.trip !== trip.id && (trips ? !!tripOf(e, trips) : true);
-  return events.filter((e) => live(e) && cities.has(e.city) && e.start >= trip.start && e.start <= trip.end && !taken(e));
+  return events.filter((e) => live(e) && cities.has(citySlug(e.city)) && e.start >= trip.start && e.start <= trip.end && !taken(e));
 }

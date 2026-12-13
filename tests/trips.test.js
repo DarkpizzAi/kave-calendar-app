@@ -346,3 +346,39 @@ test("trip page fix: the trip level redraws on new data (refreshable, like the e
   const { refreshable } = await import("../js/sheet.js");
   ok(refreshable({ kind: "trip", id: "tr_aaaaaaaa" }), "trip"); ok(refreshable({ kind: "event", id: "x" }), "event");
 });
+// ---- final review fixes ----
+const placesMod = await import("../js/places.js");
+
+test("final review: the sweep record survives accept, edit, and validateTrip", withPlaces(() => {
+  const { london, events } = fixture();
+  const rec = { at: "2026-12-01T09:00:00Z", start: london.start, end: london.end, status: london.status };
+  const sug = { ...london, state: "suggested", source: { kind: "sweep" }, sweep: rec };
+  const w = T.acceptWrites(sug, events, me, now);
+  eq(w.trip.sweep, rec, "Accept keeps what the sweep wrote, so it is not a person's edit");
+  eq(w.trip.updated.by, "isa"); eq(T.validateTrip(w.trip), []);
+  const data = fakeData([w.trip], []);
+  act("saveTripEdit")(data, w.trip, { name: "London", start: "2026-12-11", end: "2026-12-15", status: "booked", who: "isa", stops: "London" }, { me, now });
+  eq(data.calls[0][2].sweep, rec, "an edit keeps the record; its new end is what tells the sweep a person changed it");
+  eq(data.calls[0][2].end, "2026-12-15");
+}));
+
+test("final review: deleting a trip keeps its former members on the tombstone", withPlaces(() => {
+  const { porto, events } = fixture();
+  const d = T.deleteTripWrites(porto, events, me, now);
+  eq(d.trip.deleted, true); eq(d.trip.proposed, ["hop", "home"]);
+  eq(d.events.map((e) => [e.id, e.trip]), [["hop", null], ["home", null]]);
+}));
+
+test("final review: trip stops are spelt as the hub spells cities", withPlaces(() => {
+  eq(typeof placesMod.citySlug, "function", "places.js exports citySlug");
+  const s = placesMod.citySlug;
+  eq([s("New York"), s("Málaga"), s(" Idanha-a-Nova "), s("São Paulo"), s(""), s(null)], ["new-york", "malaga", "idanha-a-nova", "sao-paulo", "", ""]);
+  setPlaces({ "new-york": "US", london: "GB" });
+  eq(act("parseStops")("New York, London, new york"), [{ city: "new-york", country: "US" }, { city: "london", country: "GB" }]);
+  eq(act("parseStops")("Málaga"), [{ city: "malaga", country: "" }]);
+  eq(act("stopsText")({ stops: [{ city: "new-york" }, { city: "london" }] }), "New York, London");
+  const data = fakeData([], [ev("ny1", { city: "new york", start: "2027-02-02" }), ev("ny2", { city: "new-york", start: "2027-02-03" })]);
+  const r = act("createTrip")(data, { name: "", city: "New York", start: "2027-02-01", end: "2027-02-05", status: "idea" }, { me, now });
+  eq(r.trip.stops, [{ city: "new-york", country: "US" }]); eq(r.trip.name, "New York");
+  eq(data.calls[0][1].events.map(([, n]) => n.id).sort(), ["ny1", "ny2"], "an event spelt the old way still joins");
+}));

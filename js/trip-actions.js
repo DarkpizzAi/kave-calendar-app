@@ -7,7 +7,7 @@
 import { acceptWrites, declineTrip, tripOf, isLive, newTrip, validateTrip, claimOnCreate, addToTrip, removeFromTrip,
   mergeTrips, deleteTripWrites } from "./trip-model.js";
 import { touch } from "./model.js";
-import { countryOf } from "./places.js";
+import { countryOf, citySlug } from "./places.js";
 import { daysOf } from "./dates.js";
 import { escapeHtml as esc } from "./util.js";
 
@@ -70,8 +70,9 @@ export const suggestionActsHtml = (id) => '<div class="sug-acts">'
    reads the current ones by id, and writes once. A string back is an error
    for the dialog to show; anything else worked. */
 const dayNum = (d) => { const [y, m, x] = d.split("-").map(Number); return Date.UTC(y, m - 1, x) / 86400000; };
-const slug = (s) => String(s || "").trim().toLowerCase();
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
+/* a stop slug for people: "new-york" reads "New York" */
+const cityName = (slug) => String(slug || "").split("-").filter(Boolean).map(cap).join(" ");
 const firstError = (errs) => (errs.length ? errs[0][0].toUpperCase() + errs[0].slice(1) + "." : undefined);
 export const WHO_CHOICES = [["isa", "Isa"], ["hugo", "Hugo"], ["both", "Both"]];
 /* nobody chosen stays nobody: no default to Isa, and only what was chosen is saved */
@@ -82,14 +83,14 @@ const whoList = (v) => (v === "both" ? ["isa", "hugo"] : v ? [v] : []);
 export function parseStops(text, old = []) {
   const out = [];
   for (const part of String(text || "").split(",")) {
-    const city = slug(part);
+    const city = citySlug(part);
     if (!city || out.some((s) => s.city === city)) continue;
     const had = old.find((s) => s.city === city);
     out.push({ city, country: had ? had.country || "" : countryOf(city) || "" });
   }
   return out;
 }
-export const stopsText = (trip) => (trip.stops || []).map((s) => cap(s.city)).join(", ");
+export const stopsText = (trip) => (trip.stops || []).map((s) => cityName(s.city)).join(", ");
 
 export function saveTripEdit(data, trip, s, { me, now }) {
   const cur = byId(data.trips(), trip.id);
@@ -121,9 +122,9 @@ export function addMember(data, trip, e, { me, now }) {
    it is the yes), leaving those in another live trip alone. */
 export function createTrip(data, s, { me, now }) {
   /* New trip is "a city and dates" (spec): the city is asked for, never guessed from the name */
-  const city = slug(s.city);
+  const city = citySlug(s.city);
   if (!city) return "Add the city.";
-  const name = String(s.name || "").trim() || cap(city);
+  const name = String(s.name || "").trim() || cap(String(s.city).trim());
   const trip = newTrip({ name, stops: city ? [{ city, country: countryOf(city) || "" }] : [], start: s.start, end: s.end,
     status: s.status || "idea" }, { me, now });
   const err = firstError(validateTrip(trip));
